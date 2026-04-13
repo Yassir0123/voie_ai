@@ -4,6 +4,7 @@ import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import logo from './assets/voie2.png'
 import { requestChatCompletion, type ChatMessage } from './lib/groq'
+import { buildCompanyContext } from './lib/companyKnowledge'
 
 const STORAGE_KEY = 'frontend-chat-active-conversation'
 const SYSTEM_PROMPT =
@@ -93,8 +94,10 @@ export default function App() {
     setIsLoading(true)
 
     try {
+      const companyContext = buildCompanyContext(trimmedValue, nextMessages)
       const payload: ChatMessage[] = [
         { role: 'system', content: SYSTEM_PROMPT },
+        ...(companyContext ? [{ role: 'system' as const, content: companyContext.contextBlock }] : []),
         ...nextMessages.filter((message) => message.role !== 'system'),
       ]
 
