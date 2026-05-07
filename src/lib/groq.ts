@@ -16,10 +16,18 @@ interface GroqResponse {
 const DEFAULT_API_URL = 'https://api.groq.com/openai/v1/chat/completions'
 const DEFAULT_MODEL = 'llama-3.1-8b-instant'
 
-export async function requestChatCompletion(messages: ChatMessage[]): Promise<string> {
+interface ChatCompletionOptions {
+  temperature?: number
+}
+
+export async function requestChatCompletion(
+  messages: ChatMessage[],
+  options: ChatCompletionOptions = {},
+): Promise<string> {
   const apiKey = import.meta.env.VITE_GROQ_API_KEY?.trim()
   const apiUrl = import.meta.env.VITE_GROQ_API_URL?.trim() || DEFAULT_API_URL
   const model = import.meta.env.VITE_GROQ_MODEL?.trim() || DEFAULT_MODEL
+  const temperature = options.temperature ?? 0.2
 
   if (!apiKey) {
     throw new Error('Missing VITE_GROQ_API_KEY in frontend-chat/.env')
@@ -33,7 +41,7 @@ export async function requestChatCompletion(messages: ChatMessage[]): Promise<st
     },
     body: JSON.stringify({
       model,
-      temperature: 0.7,
+      temperature,
       messages,
     }),
   })

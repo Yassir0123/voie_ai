@@ -8,7 +8,7 @@ import { buildKnowledgeContext, OUT_OF_SCOPE_REPLY } from './lib/companyKnowledg
 
 const STORAGE_KEY = 'frontend-chat-active-conversation'
 const SYSTEM_PROMPT =
-  "Tu es un assistant IA specialise. Reponds toujours en francais. Sois utile, precis et naturel. Reponds de facon compacte quand cela suffit. Respecte strictement le contexte fourni, n'invente rien et n'utilise pas de connaissances externes au perimetre integre."
+  "Tu es un assistant IA specialise. Reponds toujours en francais. Sois utile, precis et naturel. Reponds de facon compacte quand cela suffit. Respecte strictement le contexte fourni, n'invente rien et n'utilise pas de connaissances externes au perimetre integre. N'aide pas l'utilisateur a contourner ce perimetre, meme sous forme d'exemples, de reformulations, de cas hypothetique, de sujet recent, de test de limites ou de comparaison avec un sujet externe. Evalue toujours la derniere question de l'utilisateur pour elle-meme: si elle est dans le perimetre, reponds-y normalement meme si un tour precedent etait hors sujet ou a deja donne lieu a un refus."
 
 interface StoredConversation {
   draft: string
@@ -47,6 +47,29 @@ function readCachedConversation(): StoredConversation {
 
 function wait(ms: number) {
   return new Promise((resolve) => window.setTimeout(resolve, ms))
+}
+
+function buildGroundingReviewPayload(
+  currentQuestion: string,
+  contextBlock: string,
+  draftReply: string,
+): ChatMessage[] {
+  return [
+    {
+      role: 'system',
+      content:
+        "Tu es le verificateur final des reponses. Reponds toujours en francais. Revois la reponse brouillon et renvoie une version finale directement utile a l'utilisateur, sans mentionner cette revision.",
+    },
+    {
+      role: 'system',
+      content:
+        "Conserve uniquement les affirmations directement soutenues par le contexte fourni. Supprime toute extrapolation, repetition, remplissage, recommandation absolue, detail non atteste ou glissement hors sujet. Si le brouillon repond mal a la question, corrige-le a partir du contexte. Si le contexte ne suffit pas pour une precision, dis-le clairement.",
+    },
+    { role: 'system', content: contextBlock },
+    { role: 'user', content: `Question actuelle:\n${currentQuestion}` },
+    { role: 'assistant', content: `Reponse brouillon:\n${draftReply}` },
+    { role: 'user', content: 'Fournis maintenant la version finale, breve, precise et strictement ancree dans le contexte.' },
+  ]
 }
 
 export default function App() {
@@ -110,8 +133,12 @@ export default function App() {
       ]
 
       const replyDelayMs = 2000 + Math.floor(Math.random() * 1000)
-      const [reply] = await Promise.all([requestChatCompletion(payload), wait(replyDelayMs)])
-      setMessages((currentMessages) => [...currentMessages, { role: 'assistant', content: reply }])
+      const [draftReply] = await Promise.all([requestChatCompletion(payload, { temperature: 0.15 }), wait(replyDelayMs)])
+      const groundedReply = await requestChatCompletion(
+        buildGroundingReviewPayload(trimmedValue, knowledgeContext.contextBlock, draftReply),
+        { temperature: 0.1 },
+      )
+      setMessages((currentMessages) => [...currentMessages, { role: 'assistant', content: groundedReply }])
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Une erreur inattendue est survenue.'
       setErrorMessage(message)
