@@ -1,24 +1,45 @@
+import finetuningDatasetRaw from './finetuning_dataset_v2.jsonl?raw'
 import type { ChatMessage } from './groq'
 
-interface CompanyKnowledgeDoc {
+type KnowledgeSourceType = 'company' | 'finetuning'
+
+interface KnowledgeDoc {
   id: string
   title: string
   category: string
-  url: string
+  sourceType: KnowledgeSourceType
   content: string
   keywords: string[]
+  url?: string
+}
+
+interface KnowledgeSearchResult {
+  doc: KnowledgeDoc
+  score: number
+  matchCount: number
 }
 
 interface CompanyContextResult {
   contextBlock: string
-  sources: Array<Pick<CompanyKnowledgeDoc, 'title' | 'url'>>
+  sources: Array<Pick<KnowledgeDoc, 'title' | 'url' | 'sourceType'>>
 }
 
-const COMPANY_KNOWLEDGE: CompanyKnowledgeDoc[] = [
+interface FinetuningDatasetLine {
+  messages?: Array<{
+    role?: string
+    content?: string
+  }>
+}
+
+export const OUT_OF_SCOPE_REPLY =
+  "Je peux repondre uniquement aux questions couvertes par les connaissances integrees de La Voie Express Group et par les exemples metier relies aux formulaires. Si votre question sort de ce perimetre, je ne peux pas y repondre."
+
+const COMPANY_KNOWLEDGE: KnowledgeDoc[] = [
   {
     id: 'overview',
     title: 'Presentation du groupe',
     category: 'company',
+    sourceType: 'company',
     url: 'https://lavoieexpress.com/apropos/presentation',
     content:
       "La Voie Express Group est un groupe logistique marocain structure autour d'une offre globale et integree, issu du rapprochement strategique entre Buildings & Logistic Services (BLS) et La Voie Express. Le groupe est filiale de H&S Group et se positionne comme full logistic services provider couvrant la chaine logistique du fret international jusqu'au dernier kilometre. Le site met en avant plus de 25 annees d'experience, une presence nationale et internationale, et un modele centre sur l'excellence operationnelle, la fiabilite et la proximite client.",
@@ -28,6 +49,7 @@ const COMPANY_KNOWLEDGE: CompanyKnowledgeDoc[] = [
     id: 'figures',
     title: 'Chiffres cles',
     category: 'company',
+    sourceType: 'company',
     url: 'https://lavoieexpress.com/',
     content:
       "Le site mentionne notamment 26+ annees d'experience, 50+ agences au Maroc, 1500+ vehicules et 3000+ collaborateurs sur la page d'accueil. D'autres pages donnent des chiffres differents selon le contexte, par exemple plus de 42 agences et plateformes, 650 camions ou plus de 600 000 m2 de surface de stockage exploitable. Quand une question porte sur les chiffres, il faut signaler qu'ils peuvent varier selon la page ou le perimetre presente.",
@@ -37,6 +59,7 @@ const COMPANY_KNOWLEDGE: CompanyKnowledgeDoc[] = [
     id: 'history',
     title: 'Historique et dates cles',
     category: 'history',
+    sourceType: 'company',
     url: 'https://lavoieexpress.com/apropos/historique',
     content:
       "La page historique indique 1997 pour la creation du metier Messagerie & Express a Casablanca. Elle presente ensuite 2000 pour la structuration de la distribution nationale. En 2011, le groupe structure plusieurs activites: Logistics & 3PL, Tailor Pack & Product Customization, Property Development, ainsi qu'Asset & Property Management. En 2024, Global Freight est cree via l'integration de Marbar Logistics. Certaines pages institutionnelles parlent aussi d'un leadership depuis 1998: il faut donc distinguer l'historique detaille de la communication de marque.",
@@ -46,6 +69,7 @@ const COMPANY_KNOWLEDGE: CompanyKnowledgeDoc[] = [
     id: 'governance',
     title: 'Gouvernance',
     category: 'governance',
+    sourceType: 'company',
     url: 'https://lavoieexpress.com/apropos/gouvernance',
     content:
       "La gouvernance est presentee comme fondee sur la transparence, l'integrite et l'amelioration continue. La page mentionne un conseil d'administration et plusieurs comites d'experts. Sont cites notamment le Comite Executif pour la gestion quotidienne et la mise en oeuvre de la strategie, le Comite d'audit pour la surveillance des processus financiers et des controles internes, le Comite d'investissement pour la strategie d'investissement et le suivi des risques, ainsi qu'un Comite ESG et Remuneration.",
@@ -55,6 +79,7 @@ const COMPANY_KNOWLEDGE: CompanyKnowledgeDoc[] = [
     id: 'leadership',
     title: 'Leadership et presidence',
     category: 'leadership',
+    sourceType: 'company',
     url: 'https://lavoieexpress.com/',
     content:
       "La page d'accueil affiche Moncef Belkhayat comme President de La Voie Express Group. Son message insiste sur la convergence entre BLS et La Voie Express, sur la construction d'un acteur logistique integre de reference au Maroc et sur une logistique moderne, responsable et alignee avec les standards internationaux.",
@@ -64,6 +89,7 @@ const COMPANY_KNOWLEDGE: CompanyKnowledgeDoc[] = [
     id: 'translines',
     title: 'LVE Translines',
     category: 'services',
+    sourceType: 'company',
     url: 'https://lavoieexpress.com/metiers',
     content:
       "LVE Translines couvre le transport routier au Maroc et l'affretement. La page met en avant une flotte diversifiee de 5 tonnes a 25 tonnes, le transport national complet FTL, la tracabilite temps reel et des equipes dediees. C'est l'offre orientee transport et affretement.",
@@ -73,6 +99,7 @@ const COMPANY_KNOWLEDGE: CompanyKnowledgeDoc[] = [
     id: 'logistics',
     title: 'LVE Logistics',
     category: 'services',
+    sourceType: 'company',
     url: 'https://lavoieexpress.com/metiers',
     content:
       "LVE Logistics est l'activite entreposage et gestion de stock. Le site parle de plus de 600 000 m2 d'entrepots, de gestion WMS integree, de preparation de commandes et d'inventaires cycliques. L'offre vise l'optimisation de la chaine d'approvisionnement de la reception jusqu'a l'expedition.",
@@ -82,6 +109,7 @@ const COMPANY_KNOWLEDGE: CompanyKnowledgeDoc[] = [
     id: 'global-freight',
     title: 'LVE Global Freight',
     category: 'services',
+    sourceType: 'company',
     url: 'https://lavoieexpress.com/metiers',
     content:
       "LVE Global Freight couvre le fret et le transit international. La page met en avant les importations et exportations par voie aerienne, maritime ou routiere, ainsi que le dedouanement et un reseau d'agents mondial.",
@@ -91,6 +119,7 @@ const COMPANY_KNOWLEDGE: CompanyKnowledgeDoc[] = [
     id: 'tailor-pack',
     title: 'LVE Tailor Pack',
     category: 'services',
+    sourceType: 'company',
     url: 'https://lavoieexpress.com/metiers',
     content:
       "LVE Tailor Pack couvre le co-packing et le conditionnement. Le site cite l'etiquetage, le stickage, la constitution de lots promotionnels, le kitting, l'assemblage et le controle qualite. L'activite est presentee comme un levier de valeur ajoutee pour les produits.",
@@ -100,6 +129,7 @@ const COMPANY_KNOWLEDGE: CompanyKnowledgeDoc[] = [
     id: 'parcel-delivery',
     title: 'LVE Parcel Delivery',
     category: 'services',
+    sourceType: 'company',
     url: 'https://lavoieexpress.com/metiers',
     content:
       "LVE Parcel Delivery est l'offre messagerie express et distribution du dernier kilometre. Le site met en avant une couverture de tout le royaume, des livraisons B2B et B2C en 24h ou 48h, la gestion des retours, le contre-remboursement COD et le suivi POD digitalise.",
@@ -109,6 +139,7 @@ const COMPANY_KNOWLEDGE: CompanyKnowledgeDoc[] = [
     id: 'property-development',
     title: 'LVE Property Development',
     category: 'services',
+    sourceType: 'company',
     url: 'https://lavoieexpress.com/metiers',
     content:
       "LVE Property Development se specialise dans le developpement et la gestion de projets immobiliers logistiques et industriels. Le site cite la conception et la construction d'entrepots modernes, de plateformes logistiques, de parcs d'activites industriels et de solutions immobilieres sur mesure.",
@@ -118,6 +149,7 @@ const COMPANY_KNOWLEDGE: CompanyKnowledgeDoc[] = [
     id: 'sites',
     title: 'Sites et plateformes logistiques',
     category: 'infrastructure',
+    sourceType: 'company',
     url: 'https://lavoieexpress.com/apropos/nos-sites',
     content:
       "La page Nos Sites presente un maillage d'infrastructures au Maroc. Exemples: Bouskoura 40 000 m2 et 35 000 palettes; Mohammedia 10 000 m2 et 15 000 palettes; Oujda 2 500 m2 et 2 500 palettes; Tit Mellil 52 000 m2 et 60 000 palettes avec segments sec, froid, pharma, food, non food et fruits et legumes; Sidi Maarouf 1 130 m2 et 500 palettes, 100% pharma; Tanger 15 000 m2; Agadir 7 000 m2; Sale en livraison 11 000 m2; Marrakech en livraison 100 000 m2; Meknes 3 000 m2; Fes 1 500 m2.",
@@ -127,6 +159,7 @@ const COMPANY_KNOWLEDGE: CompanyKnowledgeDoc[] = [
     id: 'network',
     title: 'Reseau national et international',
     category: 'coverage',
+    sourceType: 'company',
     url: 'https://lavoieexpress.com/apropos/presentation',
     content:
       "Le site presente une couverture nationale complete grace a un reseau d'agences sur l'ensemble du territoire marocain, ainsi qu'une presence internationale mentionnant notamment le Maroc, la France, l'Espagne et la Belgique. L'idee cle est la proximite, la reactivite et la facilitation des flux logistiques internationaux.",
@@ -136,6 +169,7 @@ const COMPANY_KNOWLEDGE: CompanyKnowledgeDoc[] = [
     id: 'quality',
     title: 'Qualite et certifications',
     category: 'quality',
+    sourceType: 'company',
     url: 'https://lavoieexpress.com/apropos/presentation',
     content:
       "Le site insiste sur l'engagement qualite et responsabilite de La Voie Express Group. Il mentionne des certifications et references telles que ISO, ONSSA, CNDP et ISO 14001 bilan carbone selon les sections de presentation. Si la question demande la liste exacte ou la version precise de chaque certification, il vaut mieux repondre avec prudence et signaler que l'intitule detaille affichable depend des pages du site.",
@@ -145,6 +179,7 @@ const COMPANY_KNOWLEDGE: CompanyKnowledgeDoc[] = [
     id: 'contact',
     title: 'Coordonnees de contact',
     category: 'contact',
+    sourceType: 'company',
     url: 'https://lavoieexpress.com/contact',
     content:
       "Les coordonnees affichees sur le site sont: adresse 19, rue Abou Bakr Ibnou Koutia, Casablanca 20250, Maroc; telephone +212 6 69 20 02 00; email Solutions@lavoieexpress.ma. La page contact invite aussi les visiteurs a demander un devis ou a poser leurs questions a l'equipe.",
@@ -157,7 +192,6 @@ const COMPANY_HINTS = [
   'voie express',
   'lavoieexpress',
   'lavoie express',
-  'voiexpress',
   'voiexpress',
   'voeiexpress',
   'voeiexpres',
@@ -174,6 +208,113 @@ const COMPANY_HINTS = [
   'property development',
 ]
 
+const FINETUNING_HINTS = [
+  'messagerie',
+  'livraison express',
+  'transport routier national',
+  'formulaire messagerie',
+  'formulaire transport',
+  'destinataires',
+  'b2b',
+  'b2c',
+  'cod',
+  'contre remboursement',
+  'palette standard',
+  'palette industrielle',
+  'demi-palette',
+  'plis',
+  'documents',
+  'tonnage',
+  'temperature controlee',
+  'groupage',
+  'affretement',
+  'ltl',
+  'ftl',
+  'wms',
+  'tms',
+  'erp',
+  'edi',
+  'shopify',
+  'woocommerce',
+  'magento',
+  'jumia',
+  'amazon',
+  'noon',
+]
+
+const STOP_WORDS = new Set([
+  'alors',
+  'aussi',
+  'avec',
+  'avoir',
+  'cela',
+  'celle',
+  'celles',
+  'celui',
+  'cependant',
+  'cette',
+  'comment',
+  'comme',
+  'dans',
+  'depuis',
+  'des',
+  'donc',
+  'elle',
+  'elles',
+  'entre',
+  'etre',
+  'font',
+  'leur',
+  'leurs',
+  'mais',
+  'meme',
+  'merci',
+  'moins',
+  'nous',
+  'notre',
+  'pour',
+  'pourquoi',
+  'plus',
+  'quel',
+  'quelle',
+  'quelles',
+  'quels',
+  'sans',
+  'sera',
+  'sont',
+  'sur',
+  'tout',
+  'tous',
+  'tres',
+  'une',
+  'vous',
+  'votre',
+  'cest',
+  'quest',
+  'quoi',
+  'peux',
+  'peut',
+  'faire',
+  'faut',
+  'ainsi',
+  'type',
+  'types',
+  'champ',
+  'champs',
+  'question',
+  'questions',
+  'formulaire',
+  'formulaires',
+  'informations',
+  'information',
+  'options',
+  'option',
+  'propose',
+  'proposes',
+  'disponible',
+  'disponibles',
+])
+
 function normalizeText(value: string) {
   return value
     .normalize('NFD')
@@ -188,18 +329,79 @@ function escapeRegex(value: string) {
 function tokenize(value: string) {
   return normalizeText(value)
     .split(/[^a-z0-9+]+/g)
-    .filter((token) => token.length >= 3)
+    .filter((token) => token.length >= 3 && !STOP_WORDS.has(token))
 }
 
 function compactText(value: string) {
   return normalizeText(value).replace(/[^a-z0-9]+/g, '')
 }
 
-function isLikelyCompanyQuestion(value: string) {
+function buildKeywordsFromText(value: string, limit = 18) {
+  return [...new Set(tokenize(value))].slice(0, limit)
+}
+
+function buildExampleTitle(question: string, category: string, index: number) {
+  const normalizedCategory = category === 'messagerie' ? 'Messagerie' : category === 'transport' ? 'Transport' : 'Metier'
+  const snippet = question.trim().replace(/\s+/g, ' ').slice(0, 64)
+  return `Exemple ${index + 1} - ${normalizedCategory}: ${snippet}`
+}
+
+function inferExampleCategory(value: string) {
+  const normalized = normalizeText(value)
+
+  if (normalized.includes('messagerie') || normalized.includes('livraison express') || normalized.includes('cod')) {
+    return 'messagerie'
+  }
+
+  if (normalized.includes('transport routier national') || normalized.includes('camion') || normalized.includes('tonnage')) {
+    return 'transport'
+  }
+
+  return 'metier'
+}
+
+function parseFinetuningDataset(rawDataset: string): KnowledgeDoc[] {
+  return rawDataset
+    .split(/\r?\n/g)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .flatMap((line, index) => {
+      try {
+        const parsed = JSON.parse(line) as FinetuningDatasetLine
+        const userMessage = parsed.messages?.find((message) => message.role === 'user')?.content?.trim()
+        const assistantMessage = parsed.messages?.find((message) => message.role === 'assistant')?.content?.trim()
+
+        if (!userMessage || !assistantMessage) {
+          return []
+        }
+
+        const category = inferExampleCategory(`${userMessage} ${assistantMessage}`)
+
+        return [
+          {
+            id: `finetuning-${index + 1}`,
+            title: buildExampleTitle(userMessage, category, index),
+            category,
+            sourceType: 'finetuning' as const,
+            content: `Question type: ${userMessage}\nReponse de reference: ${assistantMessage}`,
+            keywords: buildKeywordsFromText(`${userMessage} ${assistantMessage}`),
+          },
+        ]
+      } catch {
+        return []
+      }
+    })
+}
+
+const FINETUNING_KNOWLEDGE = parseFinetuningDataset(finetuningDatasetRaw)
+const KNOWLEDGE_BASE = [...COMPANY_KNOWLEDGE, ...FINETUNING_KNOWLEDGE]
+const SCOPED_HINTS = [...COMPANY_HINTS, ...FINETUNING_HINTS]
+
+function hasScopeHint(value: string) {
   const normalized = normalizeText(value)
   const compact = compactText(value)
 
-  if (COMPANY_HINTS.some((hint) => normalized.includes(normalizeText(hint)) || compact.includes(compactText(hint)))) {
+  if (SCOPED_HINTS.some((hint) => normalized.includes(normalizeText(hint)) || compact.includes(compactText(hint)))) {
     return true
   }
 
@@ -207,32 +409,57 @@ function isLikelyCompanyQuestion(value: string) {
   return compactVariants.some((variant) => compact.includes(variant))
 }
 
-function scoreDoc(doc: CompanyKnowledgeDoc, queryText: string) {
+function countPhraseMatches(haystack: string, phrase: string) {
+  if (!phrase || phrase.length < 3) {
+    return 0
+  }
+
+  const matches = haystack.match(new RegExp(`\\b${escapeRegex(phrase)}\\b`, 'g'))
+  return matches?.length ?? 0
+}
+
+function scoreDoc(doc: KnowledgeDoc, queryText: string): KnowledgeSearchResult {
   const normalizedDoc = normalizeText(`${doc.title} ${doc.category} ${doc.content} ${doc.keywords.join(' ')}`)
   const normalizedQuery = normalizeText(queryText)
-  const queryTokens = tokenize(queryText)
+  const queryTokens = [...new Set(tokenize(queryText))]
 
   let score = 0
+  let matchCount = 0
 
   for (const keyword of doc.keywords) {
     const normalizedKeyword = normalizeText(keyword)
     if (normalizedQuery.includes(normalizedKeyword)) {
-      score += normalizedKeyword.includes(' ') ? 6 : 4
+      score += normalizedKeyword.includes(' ') ? 7 : 4
+      matchCount += 1
     }
   }
 
   for (const token of queryTokens) {
-    const matches = normalizedDoc.match(new RegExp(`\\b${escapeRegex(token)}\\b`, 'g'))
-    if (matches?.length) {
-      score += Math.min(matches.length, 3)
+    const matches = countPhraseMatches(normalizedDoc, token)
+    if (matches > 0) {
+      score += token.length >= 6 ? 2 : 1
+      matchCount += 1
+    }
+  }
+
+  for (let index = 0; index < queryTokens.length - 1; index += 1) {
+    const bigram = `${queryTokens[index]} ${queryTokens[index + 1]}`
+    if (bigram.length >= 7 && normalizedDoc.includes(bigram)) {
+      score += 3
+      matchCount += 1
     }
   }
 
   if (normalizedQuery.includes(normalizeText(doc.title))) {
     score += 5
+    matchCount += 1
   }
 
-  return score
+  return {
+    doc,
+    score,
+    matchCount,
+  }
 }
 
 function buildRetrievalQuery(currentQuestion: string, history: ChatMessage[]) {
@@ -245,42 +472,70 @@ function buildRetrievalQuery(currentQuestion: string, history: ChatMessage[]) {
   return `${recentUserTurns} ${currentQuestion}`.trim()
 }
 
-export function buildCompanyContext(currentQuestion: string, history: ChatMessage[]): CompanyContextResult | null {
+function formatKnowledgeDoc(doc: KnowledgeDoc) {
+  if (doc.sourceType === 'company') {
+    return `[Source societe] ${doc.title}${doc.url ? ` (${doc.url})` : ''}\n${doc.content}`
+  }
+
+  return `[Exemple metier] ${doc.title}\n${doc.content}`
+}
+
+export function buildKnowledgeContext(currentQuestion: string, history: ChatMessage[]): CompanyContextResult | null {
   const retrievalQuery = buildRetrievalQuery(currentQuestion, history)
-  const companyHintMatched = isLikelyCompanyQuestion(retrievalQuery)
+  const scopeHintMatched = hasScopeHint(retrievalQuery)
 
-  const rankedDocs = COMPANY_KNOWLEDGE.map((doc) => ({
-    doc,
-    score: scoreDoc(doc, retrievalQuery),
-  }))
+  const rankedDocs = KNOWLEDGE_BASE.map((doc) => scoreDoc(doc, retrievalQuery))
     .filter((entry) => entry.score > 0)
-    .sort((left, right) => right.score - left.score)
+    .sort((left, right) => {
+      if (right.score !== left.score) {
+        return right.score - left.score
+      }
 
-  const topScore = rankedDocs[0]?.score ?? 0
-  const shouldUseCompanyKnowledge = companyHintMatched || topScore >= 4
+      return right.matchCount - left.matchCount
+    })
 
-  if (!shouldUseCompanyKnowledge) {
+  const topResult = rankedDocs[0]
+  const shouldUseKnowledge =
+    scopeHintMatched ||
+    !!topResult && (topResult.score >= 6 || (topResult.score >= 4 && topResult.matchCount >= 2))
+
+  if (!shouldUseKnowledge) {
     return null
   }
 
-  const selectedDocs = (rankedDocs.length > 0
-    ? rankedDocs.slice(0, 4).map((entry) => entry.doc)
-    : COMPANY_KNOWLEDGE.filter((doc) => doc.id === 'overview' || doc.id === 'contact').slice(0, 2))
-  const contextBlock = [
-    "Contexte fiable et prioritaire sur La Voie Express Group, construit a partir du site officiel fourni par l'utilisateur.",
-    "Si la question concerne La Voie Express, tu dois prioriser uniquement les informations ci-dessous et ne pas les contredire avec des connaissances generales ou des suppositions.",
-    "Information cle a respecter: La Voie Express Group est presentee sur le site comme un groupe logistique marocain, filiale de H&S Group, et non comme une entreprise ferroviaire francaise.",
-    "Utilise ce contexte uniquement si la question concerne La Voie Express, ses services, ses sites, ses coordonnees ou son organisation.",
-    "Si la question est generale et n'a pas de lien avec l'entreprise, reponds normalement comme un assistant generaliste.",
-    "Si la question porte sur La Voie Express mais que le contexte ci-dessous ne suffit pas, dis clairement que l'information n'est pas disponible dans les informations du site integrees ici.",
+  const selectedDocs = rankedDocs.length > 0
+    ? rankedDocs.slice(0, 6).map((entry) => entry.doc)
+    : COMPANY_KNOWLEDGE.filter((doc) => doc.id === 'overview' || doc.id === 'contact').slice(0, 2)
+
+  const companyDocs = selectedDocs.filter((doc) => doc.sourceType === 'company').slice(0, 4)
+  const finetuningDocs = selectedDocs.filter((doc) => doc.sourceType === 'finetuning').slice(0, 4)
+
+  const contextParts = [
+    'Perimetre de reponse obligatoire.',
+    "Tu es un assistant strictement limite aux informations integrees sur La Voie Express Group et aux exemples metier internes relies aux formulaires.",
+    "Tu dois repondre uniquement a partir du contexte fourni ci-dessous. N'invente pas et ne complete pas avec des connaissances generales.",
+    "Si la question porte sur ce perimetre mais qu'une precision manque dans le contexte, dis clairement que l'information n'est pas disponible dans la base integree.",
+    "Si la demande s'eloigne de La Voie Express, de ses activites, de ses services ou des exemples metier integres, refuse poliment et rappelle ce perimetre.",
     '',
-    ...selectedDocs.map(
-      (doc) => `[${doc.title}] (${doc.url})\n${doc.content}`,
-    ),
-  ].join('\n')
+  ]
+
+  if (companyDocs.length > 0) {
+    contextParts.push('Connaissances societe pertinentes:')
+    contextParts.push(...companyDocs.map((doc) => formatKnowledgeDoc(doc)))
+    contextParts.push('')
+  }
+
+  if (finetuningDocs.length > 0) {
+    contextParts.push('Exemples metier pertinents:')
+    contextParts.push(...finetuningDocs.map((doc) => formatKnowledgeDoc(doc)))
+  }
 
   return {
-    contextBlock,
-    sources: selectedDocs.map((doc) => ({ title: doc.title, url: doc.url })),
+    contextBlock: contextParts.join('\n'),
+    sources: selectedDocs.map((doc) => ({
+      title: doc.title,
+      url: doc.url,
+      sourceType: doc.sourceType,
+    })),
   }
 }

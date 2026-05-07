@@ -4,11 +4,11 @@ import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import logo from './assets/voie2.png'
 import { requestChatCompletion, type ChatMessage } from './lib/groq'
-import { buildCompanyContext } from './lib/companyKnowledge'
+import { buildKnowledgeContext, OUT_OF_SCOPE_REPLY } from './lib/companyKnowledge'
 
 const STORAGE_KEY = 'frontend-chat-active-conversation'
 const SYSTEM_PROMPT =
-  "Tu es un assistant IA intelligent. Reponds toujours en francais. Sois utile, amical, precis et naturel. Par defaut, fais des reponses compactes et claires, en allant droit au but. Garde les reponses courtes quand une reponse courte suffit. Developpe seulement si la question est complexe, si l'utilisateur demande plus de details, ou si une explication plus longue est necessaire pour etre correcte."
+  "Tu es un assistant IA specialise. Reponds toujours en francais. Sois utile, precis et naturel. Reponds de facon compacte quand cela suffit. Respecte strictement le contexte fourni, n'invente rien et n'utilise pas de connaissances externes au perimetre integre."
 
 interface StoredConversation {
   draft: string
@@ -93,11 +93,19 @@ export default function App() {
     setErrorMessage('')
     setIsLoading(true)
 
+    const knowledgeContext = buildKnowledgeContext(trimmedValue, nextMessages)
+
+    if (!knowledgeContext) {
+      await wait(350)
+      setMessages((currentMessages) => [...currentMessages, { role: 'assistant', content: OUT_OF_SCOPE_REPLY }])
+      setIsLoading(false)
+      return
+    }
+
     try {
-      const companyContext = buildCompanyContext(trimmedValue, nextMessages)
       const payload: ChatMessage[] = [
         { role: 'system', content: SYSTEM_PROMPT },
-        ...(companyContext ? [{ role: 'system' as const, content: companyContext.contextBlock }] : []),
+        { role: 'system', content: knowledgeContext.contextBlock },
         ...nextMessages.filter((message) => message.role !== 'system'),
       ]
 
