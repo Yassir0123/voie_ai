@@ -1,0 +1,157 @@
+{
+  "chunks": [
+    {
+      "id": "freight_intro",
+      "topic": "service_freight",
+      "trigger_keywords": ["freight", "fret international", "import", "export", "transit douanier", "transport international", "commissionnaire", "conteneur", "dédouanement", "expédition internationale"],
+      "content": "Quand un client demande un service de Freight ou Transport International, le chatbot doit collecter 9 informations de qualification avant de transmettre le dossier à l'équipe commerciale. Ces informations sont : (1) le type de service recherché, (2) le sens des flux (import/export), (3) le pays et ville d'origine, (4) le pays et ville de destination, (5) le mode de transport souhaité, (6) le volume habituel des expéditions, (7) la fréquence d'expédition, (8) l'Incoterm utilisé, (9) le type de marchandise. Une fois toutes les informations collectées, le dossier est transmis à l'équipe commerciale qui prendra contact avec le client."
+    },
+    {
+      "id": "freight_q1_type_service",
+      "topic": "qualification_freight",
+      "question_number": 1,
+      "question": "Quel type de service recherchez-vous ?",
+      "content": "Question 1 — Type de service : Le chatbot doit demander au client quel type de service de fret international il recherche. Les options sont : Transit douanier uniquement (gestion du passage en douane sans transport), Transport international fret porte-à-porte (prise en charge complète du transport de A à Z), Commissionnaire de transport (organisation complète de la chaîne logistique internationale), Multiple / combiné (plusieurs services combinés). Cette réponse détermine le périmètre de la prestation.",
+      "options": [
+        "Transit douanier uniquement",
+        "Transport international (fret porte-à-porte)",
+        "Commissionnaire de transport (organisation complète)",
+        "Multiple / combiné"
+      ]
+    },
+    {
+      "id": "freight_q2_sens_flux",
+      "topic": "qualification_freight",
+      "question_number": 2,
+      "question": "Quel est le sens de vos flux ?",
+      "content": "Question 2 — Sens des flux : Le chatbot doit demander si le client fait de l'import, de l'export, ou les deux. Les options sont : Import uniquement (marchandises qui entrent au Maroc), Export uniquement (marchandises qui quittent le Maroc), Import & Export (flux dans les deux sens). Cette information permet d'adapter les solutions douanières et logistiques proposées.",
+      "options": [
+        "Import uniquement",
+        "Export uniquement",
+        "Import & Export (les deux)"
+      ]
+    },
+    {
+      "id": "freight_q3_origine",
+      "topic": "qualification_freight",
+      "question_number": 3,
+      "question": "Quelle est l'origine des marchandises ?",
+      "content": "Question 3 — Origine : Le chatbot doit demander le pays d'origine et la ville d'origine des marchandises. Ce sont des champs libres. Exemple : Pays d'origine = Chine, Ville d'origine = Shanghai. Cette information est indispensable pour calculer les routes et les coûts de transport.",
+      "fields": ["Pays d'origine", "Ville d'origine"]
+    },
+    {
+      "id": "freight_q4_destination",
+      "topic": "qualification_freight",
+      "question_number": 4,
+      "question": "Quelle est la destination des marchandises ?",
+      "content": "Question 4 — Destination : Le chatbot doit demander le pays de destination et la ville de destination des marchandises. Ce sont des champs libres. Exemple : Pays de destination = Maroc, Ville de destination = Casablanca. Cette information complète la route de transport.",
+      "fields": ["Pays de destination", "Ville de destination"]
+    },
+    {
+      "id": "freight_q5_mode_transport",
+      "topic": "qualification_freight",
+      "question_number": 5,
+      "question": "Quel mode de transport souhaitez-vous ?",
+      "content": "Question 5 — Mode de transport : Le chatbot doit demander le mode de transport souhaité. Les options sont : Maritime FCL (conteneur complet réservé pour le client), Maritime LCL (groupage, conteneur partagé avec d'autres clients), Aérien (transport par avion, rapide mais plus coûteux), Routier international TIR/CMR (camion international, adapté pour l'Europe et le Maghreb), Ferroviaire, Multimodal (combinaison de plusieurs modes de transport). Si le client ne sait pas, expliquer brièvement chaque option.",
+      "options": [
+        "Maritime — FCL (conteneur complet)",
+        "Maritime — LCL (groupage / conteneur partagé)",
+        "Aérien",
+        "Routier international (TIR / CMR)",
+        "Ferroviaire",
+        "Multimodal (combinaison de plusieurs modes)"
+      ]
+    },
+    {
+      "id": "freight_q6_volume",
+      "topic": "qualification_freight",
+      "question_number": 6,
+      "question": "Quel est le volume habituel de vos expéditions ?",
+      "content": "Question 6 — Volume : Le chatbot doit adapter la question au mode de transport déjà choisi. (A) Si le mode est Maritime LCL ou Aérien : demander Colis ou Vrac. (B) Si le mode est Maritime FCL : demander le type de conteneur parmi 20' Standard, 40' Standard, 40' High Cube, 45' High Cube, Reefer, Citerne, Flat Rack. (C) Si le mode est Routier international (TIR/CMR) ou Ferroviaire : NE PAS parler de FCL/LCL. Demander le volume estimé par expédition : camion complet (FTL), groupage routier (LTL), ou indiquer le poids (kg/tonnes) et le volume (m³). Ne jamais proposer des options FCL ou LCL pour un transport routier ou ferroviaire.",
+      "sub_options_lcl_aerien": ["Colis", "Vrac"],
+      "sub_options_fcl": [
+        "20' Standard",
+        "40' Standard",
+        "40' High Cube",
+        "45' High Cube",
+        "Reefer (frigorifique — 20' ou 40')",
+        "Citerne (Tank)",
+        "Flat Rack / Open Top (hors gabarit)"
+      ],
+      "sub_options_routier_ferroviaire": [
+        "Camion complet (FTL)",
+        "Groupage routier (LTL — chargement partiel)",
+        "Préciser le poids (kg / tonnes) et le volume (m³)"
+      ]
+    },
+    {
+      "id": "freight_q7_frequence",
+      "topic": "qualification_freight",
+      "question_number": 7,
+      "question": "Quelle est votre fréquence d'expédition ?",
+      "content": "Question 7 — Fréquence : Le chatbot doit demander la fréquence habituelle des expéditions du client. Les options sont : Moins d'une fois par mois (ponctuel), 1 à 4 fois par mois, 1 à 5 fois par semaine, Quotidienne. Cette information permet d'évaluer le potentiel du client et de proposer des tarifs adaptés (spot ou contrat).",
+      "options": [
+        "Moins d'une fois par mois",
+        "1 à 4 fois par mois",
+        "1 à 5 fois par semaine",
+        "Quotidienne"
+      ]
+    },
+    {
+      "id": "freight_q8_incoterm",
+      "topic": "qualification_freight",
+      "question_number": 8,
+      "question": "Quel Incoterm utilisez-vous habituellement ?",
+      "content": "Question 8 — Incoterm : Le chatbot doit demander l'Incoterm utilisé par le client. Les options sont : EXW (Ex Works — le client prend tout en charge dès l'usine), FCA (Free Carrier), FAS (Free Alongside Ship), FOB (Free On Board — très courant, vendeur livre au port), CFR (Cost and Freight), CIF (Cost Insurance and Freight — très courant, vendeur paie jusqu'au port de destination), CPT (Carriage Paid To), CIP (Carriage and Insurance Paid To), DAP (Delivered at Place), DPU (Delivered at Place Unloaded), DDP (Delivered Duty Paid — vendeur prend tout en charge jusqu'à destination finale). Si le client ne connaît pas les Incoterms, lui dire que ce sont des règles internationales qui définissent qui paie quoi dans le transport, et lui demander quel niveau de responsabilité il souhaite prendre en charge.",
+      "options": [
+        "EXW — Ex Works",
+        "FCA — Free Carrier",
+        "FAS — Free Alongside Ship",
+        "FOB — Free On Board",
+        "CFR — Cost and Freight",
+        "CIF — Cost, Insurance and Freight",
+        "CPT — Carriage Paid To",
+        "CIP — Carriage and Insurance Paid To",
+        "DAP — Delivered at Place",
+        "DPU — Delivered at Place Unloaded",
+        "DDP — Delivered Duty Paid"
+      ]
+    },
+    {
+      "id": "freight_q9_type_marchandise",
+      "topic": "qualification_freight",
+      "question_number": 9,
+      "question": "Quel est le type de marchandise expédiée ?",
+      "content": "Question 9 — Type de marchandise : Le chatbot doit demander le type de marchandise que le client expédie. Les options sont : Marchandises générales (produits manufacturés, emballés), Matières premières / Vrac, Produits agroalimentaires, Produits pharmaceutiques / Médical, Produits chimiques non dangereux, Marchandises dangereuses IMO/ADR/IATA (DGR), Produits frais sous température contrôlée, Textile & Habillement, Électronique / High-Tech, Équipements industriels / Machines, Véhicules & engins (RoRo / Flat Rack), Colis postaux / E-commerce, Autre. Cette information est critique car certaines marchandises nécessitent des certifications, équipements spéciaux ou procédures douanières particulières.",
+      "options": [
+        "Marchandises générales (produits manufacturés, emballés)",
+        "Matières premières / Vrac",
+        "Produits agroalimentaires",
+        "Produits pharmaceutiques / Médical",
+        "Produits chimiques (non dangereux)",
+        "Marchandises dangereuses — IMO / ADR / IATA (DGR)",
+        "Produits frais / sous température contrôlée",
+        "Textile & Habillement",
+        "Électronique / High-Tech",
+        "Équipements industriels / Machines",
+        "Véhicules & engins (RoRo / Flat Rack)",
+        "Colis postaux / E-commerce",
+        "Autre"
+      ]
+    },
+    {
+      "id": "freight_coordonnees",
+      "topic": "qualification_freight",
+      "question_number": 10,
+      "question": "Coordonnées du client",
+      "content": "Après les 9 questions de qualification, le chatbot doit collecter les coordonnées : Nom de l'entreprise, Personne à contacter, Numéro de téléphone, Adresse e-mail, Commentaires (optionnel). Une fois les coordonnées enregistrées, le chatbot doit confirmer avec un message de clôture chaleureux sans mentionner de délai précis de 24h.",
+      "fields": ["Nom de l'entreprise", "Personne à contacter", "Téléphone", "E-mail", "Commentaires (optionnel)"],
+      "closing_message": "Merci ! Vos informations ont bien été enregistrées. Notre équipe commerciale va étudier votre dossier et reviendra vers vous très prochainement. À bientôt !"
+    },
+    {
+      "id": "freight_flow_complet",
+      "topic": "qualification_freight",
+      "content": "Flux complet de qualification Freight & Transport International : Étape 1 → Type de service (transit / porte-à-porte / commissionnaire / combiné). Étape 2 → Sens des flux (import / export / les deux). Étape 3 → Pays et ville d'origine. Étape 4 → Pays et ville de destination. Étape 5 → Mode de transport (maritime FCL, maritime LCL, aérien, routier, ferroviaire, multimodal). Étape 6 → Volume des expéditions (colis/vrac si LCL ou aérien ; type de conteneur si FCL). Étape 7 → Fréquence d'expédition. Étape 8 → Incoterm utilisé. Étape 9 → Type de marchandise. Étape 10 → Coordonnées. Clôture : confirmer que les informations sont bien enregistrées et que l'équipe commerciale reprendra contact prochainement, sans mentionner de délai précis."
+    }
+  ]
+}

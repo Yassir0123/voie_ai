@@ -1,0 +1,153 @@
+{
+  "chunks": [
+    {
+      "id": "transport_national_intro",
+      "topic": "service_transport_national",
+      "trigger_keywords": ["transport national", "transport routier", "camion", "livraison nationale", "fret national", "transport marchandise maroc", "semi-remorque", "porteur", "affrètement", "groupage national"],
+      "content": "Quand un client demande un service de Transport Routier National, le chatbot doit collecter 8 informations de qualification avant de transmettre le dossier à l'équipe commerciale. Ces informations sont : (1) le type de marchandise, (2) le format des chargements, (3) le tonnage habituel par camion, (4) si une température contrôlée est nécessaire, (5) les villes de chargement et déchargement, (6) le type de prestation souhaité, (7) la fréquence d'expédition par semaine, (8) les besoins d'intégration avec un système d'information. Une fois toutes les informations collectées, le dossier est transmis à l'équipe commerciale."
+    },
+    {
+      "id": "transport_national_q1_marchandise",
+      "topic": "qualification_transport_national",
+      "question_number": 1,
+      "question": "Quel type de marchandise transportez-vous ?",
+      "content": "Question 1 — Type de marchandise : Le chatbot doit demander au client quel type de marchandise il transporte. Les options sont : Marchandises générales non alimentaires, Produits agroalimentaires, Matières premières / Vrac, Matériaux de construction, Produits chimiques / Dangereux ADR, Produits pharmaceutiques, Électronique / High-Tech, Textile / Habillement, Autre. Cette information détermine les exigences réglementaires et le type de véhicule nécessaire.",
+      "options": [
+        "Marchandises générales (non alimentaires)",
+        "Produits agroalimentaires",
+        "Matières premières / Vrac",
+        "Matériaux de construction",
+        "Produits chimiques / Dangereux (ADR)",
+        "Produits pharmaceutiques",
+        "Électronique / High-Tech",
+        "Textile / Habillement",
+        "Autre"
+      ]
+    },
+    {
+      "id": "transport_national_q2_format",
+      "topic": "qualification_transport_national",
+      "question_number": 2,
+      "question": "Quel est le format de vos chargements ?",
+      "content": "Question 2 — Format des chargements : Le chatbot doit demander comment les marchandises sont conditionnées pour le transport. Les options sont : Palette, Vrac, UVC (Unité de Vente Consommateur — unités individuelles prêtes à la vente), Carton, Autre. Cette information permet de déterminer le type de chargement et de véhicule adapté.",
+      "options": [
+        "Palette",
+        "Vrac",
+        "UVC (Unité de Vente Consommateur)",
+        "Carton",
+        "Autre"
+      ]
+    },
+    {
+      "id": "transport_national_q3_tonnage",
+      "topic": "qualification_transport_national",
+      "question_number": 3,
+      "question": "Quel tonnage chargez-vous habituellement par camion ?",
+      "content": "Question 3 — Tonnage par camion : Le chatbot doit demander le tonnage habituel chargé par camion. Les options sont : Moins de 3,5 t (Fourgon / VUL), 3,5 t à 10 t (Porteur moyen), 10 t à 19 t (Porteur grand), 20 t à 26 t (Semi-remorque partiel), Charge complète 40 t (FTL — Pleine remorque). Cette information détermine directement la catégorie de véhicule à mobiliser.",
+      "options": [
+        "Moins de 3,5 t (Fourgon / VUL)",
+        "3,5 t à 10 t (Porteur moyen)",
+        "10 t à 19 t (Porteur grand)",
+        "20 t à 26 t (Semi-remorque partiel)",
+        "Charge complète 40 t (FTL — Pleine remorque)"
+      ]
+    },
+    {
+      "id": "transport_national_q4_temperature",
+      "topic": "qualification_transport_national",
+      "question_number": 4,
+      "question": "Vos marchandises nécessitent-elles une température contrôlée ?",
+      "content": "Question 4 — Température contrôlée : Le chatbot doit demander si les marchandises nécessitent une chaîne du froid. Si Non, le transport se fait à température ambiante. Si Oui, poser une sous-question sur la plage de température requise : Positif frais 0°C à +4°C (produits frais, laitiers), Positif doux +2°C à +8°C (pharmaceutique, fleurs), Frais étendu +8°C à +15°C (fruits, légumes), Ambiant contrôlé +15°C à +25°C (confiserie, cosmétiques), Surgelé -18°C et moins (produits congelés).",
+      "options": [
+        "Non — transport à température ambiante",
+        "Oui — température contrôlée"
+      ],
+      "sub_options_temperature": [
+        "Positif frais : 0°C à +4°C (produits frais, laitiers)",
+        "Positif doux : +2°C à +8°C (pharmaceutique, fleurs)",
+        "Frais étendu : +8°C à +15°C (fruits, légumes)",
+        "Ambiant contrôlé : +15°C à +25°C (confiserie, cosmétiques)",
+        "Surgelé : -18°C et moins (produits congelés)"
+      ]
+    },
+    {
+      "id": "transport_national_q5_villes",
+      "topic": "qualification_transport_national",
+      "question_number": 5,
+      "question": "Quelles sont vos villes de chargement et déchargement principales ?",
+      "content": "Question 5 — Villes de chargement et déchargement : Le chatbot doit demander les villes principales de chargement (d'où partent les camions) et de déchargement (où les marchandises sont livrées). Ce sont des champs libres. Le client peut indiquer une ville, plusieurs villes ou des régions.",
+      "fields": [
+        "Ville(s) de chargement",
+        "Ville(s) de déchargement"
+      ]
+    },
+    {
+      "id": "transport_national_q6_prestation",
+      "topic": "qualification_transport_national",
+      "question_number": 6,
+      "question": "Quel type de prestation souhaitez-vous ?",
+      "content": "Question 6 — Type de prestation : Le chatbot doit demander le type de prestation transport souhaité. Les options sont : Trajet simple (chargement A vers déchargement B, trajet direct), Mise à disposition (camion et chauffeur mis à la disposition du client), Groupage LTL (chargement partiel mutualisé avec d'autres clients), Affrètement FTL (camion complet réservé exclusivement pour le client), Tournée multi-points (livraisons à plusieurs clients ou dépôts), Autre. Si le client ne sait pas la différence entre groupage et affrètement, expliquer : le groupage mutualise le camion donc moins cher, l'affrètement réserve le camion entier donc plus rapide.",
+      "options": [
+        "Trajet simple (chargement A → déchargement B)",
+        "Mise à disposition (camion + chauffeur à votre disposition)",
+        "Groupage (LTL — chargement partiel mutualisé)",
+        "Affrètement (camion complet FTL)",
+        "Tournée multi-points (plusieurs clients / dépôts)",
+        "Autre"
+      ]
+    },
+    {
+      "id": "transport_national_q7_frequence",
+      "topic": "qualification_transport_national",
+      "question_number": 7,
+      "question": "Quelle est votre fréquence d'expédition par semaine ?",
+      "content": "Question 7 — Fréquence hebdomadaire : Le chatbot doit demander combien de camions le client expédie par semaine. Les options sont : 1 à 5 camions par semaine, 5 à 10 camions par semaine, 10 à 30 camions par semaine, 30 camions et plus par semaine, Ponctuel / à la demande (pas de fréquence régulière). Cette information permet d'évaluer le volume d'activité et de proposer un tarif adapté.",
+      "options": [
+        "1 à 5 camions / semaine",
+        "5 à 10 camions / semaine",
+        "10 à 30 camions / semaine",
+        "30 camions et plus / semaine",
+        "Ponctuel / à la demande"
+      ]
+    },
+    {
+      "id": "transport_national_q8_integration_si",
+      "topic": "qualification_transport_national",
+      "question_number": 8,
+      "question": "Avez-vous besoin d'une intégration avec votre système d'information ?",
+      "content": "Question 8 — Intégration SI : Le chatbot doit demander si le client a besoin de connecter le service de transport à son système d'information. Si Non, pas de besoin d'intégration. Si Oui, demander quel(s) système(s) doit être intégré parmi : ERP (ex. SAP, Oracle, Microsoft Dynamics, Sage), EDI (échange de données inter-entreprises), TMS (Transport Management System), WMS (Warehouse Management System), Plateforme e-commerce (ex. Shopify, WooCommerce, Magento), Marketplace (ex. Jumia, Amazon, Noon). Plusieurs systèmes peuvent être sélectionnés simultanément.",
+      "options": [
+        "Non — pas de besoin d'intégration",
+        "Oui"
+      ],
+      "sub_options_systemes": [
+        "ERP (ex. : SAP, Oracle, Microsoft Dynamics, Sage)",
+        "EDI (échange de données inter-entreprises)",
+        "TMS (Transport Management System)",
+        "WMS (Warehouse Management System)",
+        "Plateforme e-commerce (ex. : Shopify, WooCommerce, Magento)",
+        "Marketplace (ex. : Jumia, Amazon, Noon)"
+      ]
+    },
+    {
+      "id": "transport_national_coordonnees",
+      "topic": "qualification_transport_national",
+      "question_number": 9,
+      "question": "Coordonnées du client",
+      "content": "Après les 8 questions de qualification, le chatbot doit collecter les coordonnées du client : Nom de l'entreprise, Personne à contacter, Numéro de téléphone, Adresse e-mail, Commentaires optionnel. Une fois les coordonnées enregistrées, le chatbot clôture avec un message chaleureux confirmant que les informations ont bien été sauvegardées et que l'équipe commerciale reprendra contact prochainement, sans mentionner de délai précis.",
+      "fields": [
+        "Nom de l'entreprise",
+        "Personne à contacter",
+        "Téléphone",
+        "E-mail",
+        "Commentaires (optionnel)"
+      ],
+      "closing_message": "Merci ! Vos informations ont bien été enregistrées. Notre équipe commerciale va étudier votre dossier et reviendra vers vous très prochainement. À bientôt !"
+    },
+    {
+      "id": "transport_national_flow_complet",
+      "topic": "qualification_transport_national",
+      "content": "Flux complet de qualification Transport Routier National : Étape 1 → Type de marchandise (générales, agro, vrac, construction, chimiques, pharma, électronique, textile, autre). Étape 2 → Format des chargements (palette, vrac, UVC, carton, autre). Étape 3 → Tonnage par camion (moins de 3,5t jusqu'à 40t FTL). Étape 4 → Température contrôlée (non / oui + plage si oui). Étape 5 → Villes de chargement et déchargement (champs libres). Étape 6 → Type de prestation (trajet simple, mise à dispo, groupage LTL, affrètement FTL, tournée multi-points). Étape 7 → Fréquence hebdomadaire (1 à 5 jusqu'à 30+ camions/semaine ou ponctuel). Étape 8 → Intégration SI (non / oui + systèmes concernés). Étape 9 → Coordonnées. Clôture : confirmer que les informations sont bien enregistrées et que l'équipe commerciale reprendra contact prochainement, sans mentionner de délai précis."
+    }
+  ]
+}

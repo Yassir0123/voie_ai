@@ -1,0 +1,65 @@
+{
+  "chunks": [
+    {
+      "id": "messagerie_intro",
+      "topic": "service_messagerie",
+      "trigger_keywords": ["messagerie", "livraison express", "envoyer des colis", "service livraison", "expédition"],
+      "content": "Quand un client demande un service de Messagerie & Livraison Express, le chatbot doit collecter 5 informations de qualification avant de proposer une offre. Ces informations sont : (1) le type de destinataires, (2) le volume d'envois par jour, (3) le type et poids des envois, (4) les villes de collecte et livraison, (5) si le client propose le paiement contre remboursement (COD). Une offre personnalisée est envoyée sous 24h après qualification."
+    },
+    {
+      "id": "messagerie_q1_destinataires",
+      "topic": "qualification_messagerie",
+      "question_number": 1,
+      "question": "Qui sont vos destinataires ?",
+      "content": "Question 1 — Destinataires : Le chatbot doit demander au client qui sont ses destinataires. Les options sont : B2B (Professionnels uniquement), B2C (Particuliers uniquement), ou Mixte B2B + B2C. Cette information permet de déterminer le type de réseau de livraison adapté.",
+      "options": ["B2B — Professionnels uniquement", "B2C — Particuliers uniquement", "Mixte B2B + B2C"]
+    },
+    {
+      "id": "messagerie_q2_volume",
+      "topic": "qualification_messagerie",
+      "question_number": 2,
+      "question": "Quel volume d'envois effectuez-vous par jour ?",
+      "content": "Question 2 — Volume quotidien : Le chatbot doit demander au client combien d'envois il effectue par jour. Les tranches sont : Moins de 10 envois/jour, 10 à 50 envois/jour, 50 à 200 envois/jour, 200 à 500 envois/jour, Plus de 500 envois/jour. Cette information détermine le niveau de service et la tarification.",
+      "options": ["Moins de 10 envois/jour", "10 à 50 envois/jour", "50 à 200 envois/jour", "200 à 500 envois/jour", "Plus de 500 envois/jour"]
+    },
+    {
+      "id": "messagerie_q3_type_envois",
+      "topic": "qualification_messagerie",
+      "question_number": 3,
+      "question": "Quel est le type de vos envois ?",
+      "content": "Question 3 — Type d'envois : Le chatbot doit demander le type d'envois. Les options sont : Colis, Palettes, Mixte (colis + palettes), Plis / documents. Si le client répond Colis, poser une sous-question sur la tranche de poids : 0 à 25 kg, 25 à 50 kg, ou 50 kg et plus. Si le client répond Palettes, poser une sous-question sur le type de palette : Palette standard (80x120 cm, jusqu'à 800 kg), Demi-palette (80x60 cm, jusqu'à 400 kg), Palette industrielle (100x120 cm, jusqu'à 1000 kg), ou Palette hors gabarit / sur mesure.",
+      "options": ["Colis", "Palettes", "Mixte (colis + palettes)", "Plis / documents"],
+      "sub_options_colis": ["0 à 25 kg", "25 à 50 kg", "50 kg et plus"],
+      "sub_options_palettes": ["Palette standard (80x120 cm) — jusqu'à 800 kg", "Demi-palette (80x60 cm) — jusqu'à 400 kg", "Palette industrielle (100x120 cm) — jusqu'à 1000 kg", "Palette hors gabarit / sur mesure"]
+    },
+    {
+      "id": "messagerie_q4_villes",
+      "topic": "qualification_messagerie",
+      "question_number": 4,
+      "question": "Quelles villes souhaitez-vous couvrir ?",
+      "content": "Question 4 — Couverture géographique : Le chatbot doit demander les villes de collecte (d'où partent les envois) et les villes de livraison (les destinations). Ce sont des champs libres, le client peut indiquer une ville, plusieurs villes, ou une région entière comme 'tout le Maroc'.",
+      "fields": ["Ville(s) de collecte", "Ville(s) de livraison"]
+    },
+    {
+      "id": "messagerie_q5_cod",
+      "topic": "qualification_messagerie",
+      "question_number": 5,
+      "question": "Proposez-vous la livraison contre remboursement (COD) ?",
+      "content": "Question 5 — COD (Cash On Delivery) : Le chatbot doit demander si le client propose la livraison contre remboursement, c'est-à-dire si le destinataire paie à la livraison. Les options sont : Oui sur tous les envois, Oui sur une partie des envois, Non (paiement en ligne / pré-payé). Si le client ne sait pas ce qu'est le COD, expliquer : le COD est un mode de paiement où le client final paie le livreur en cash à la réception du colis.",
+      "options": ["Oui — sur tous mes envois", "Oui — sur une partie des envois", "Non — paiement en ligne / pré-payé"]
+    },
+    {
+      "id": "messagerie_coordonnees",
+      "topic": "qualification_messagerie",
+      "question_number": 6,
+      "question": "Coordonnées du client",
+      "content": "Après les 5 questions de qualification, le chatbot doit collecter les coordonnées du client : Nom de l'entreprise, Personne à contacter, Numéro de téléphone, Adresse e-mail, et un champ Commentaires optionnel. Une fois les coordonnées collectées, confirmer que l'équipe commerciale enverra une offre personnalisée sous 24 heures.",
+      "fields": ["Nom de l'entreprise", "Personne à contacter", "Téléphone", "E-mail", "Commentaires (optionnel)"]
+    },
+    {
+      "id": "messagerie_flow_complet",
+      "topic": "qualification_messagerie",
+      "content": "Flux complet de qualification Messagerie & Livraison Express : Étape 1 → Demander les destinataires (B2B / B2C / Mixte). Étape 2 → Demander le volume journalier (tranches de 10 à 500+). Étape 3 → Demander le type d'envois (Colis / Palettes / Mixte / Plis) puis la sous-question poids ou type palette selon la réponse. Étape 4 → Demander les villes de collecte et de livraison. Étape 5 → Demander si COD (oui tous / oui partiel / non). Étape 6 → Collecter les coordonnées. Étape 7 → Résumer les réponses et confirmer l'envoi d'une offre sous 24h."
+    }
+  ]
+}
