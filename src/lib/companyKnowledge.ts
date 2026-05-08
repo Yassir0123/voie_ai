@@ -761,17 +761,15 @@ function resolveActiveServiceContext(currentQuestion: string, history: ChatMessa
 function getServiceScopedHistory(history: ChatMessage[], activeService: ActiveService) {
   if (!activeService) return history
 
+  // Find the most recent user message that explicitly triggered the CURRENT service.
+  // Starting from that message ensures that when switching services (e.g. TN → Freight),
+  // the previous service's data answers are excluded from the new flow's extractFlowState.
   let startIndex = 0
-
   for (let index = history.length - 1; index >= 0; index -= 1) {
     const message = history[index]
     if (message.role !== 'user') continue
-
-    const signal = classifyServiceSignal(message.content)
-
-    // If we encounter a clear signal for a DIFFERENT service, the current flow starts after it
-    if (signal && signal !== activeService) {
-      startIndex = index + 1
+    if (classifyServiceSignal(message.content) === activeService) {
+      startIndex = index
       break
     }
   }

@@ -492,16 +492,19 @@ function detectVolume(value: string, transportMode?: string) {
     return "20' Standard"
   }
 
-  if (
-    normalized.includes('vrac') ||
-    (currentMode.includes('lcl') && normalized.includes('colis')) ||
-    (currentMode.includes('aerien') && normalized.includes('colis'))
-  ) {
-    return normalized.includes('vrac') ? 'Vrac' : 'Colis'
-  }
+  // vrac / colis are not valid volume answers for road or rail — those use FTL / LTL / weight
+  if (!isRoadRail) {
+    if (
+      normalized.includes('vrac') ||
+      (currentMode.includes('lcl') && normalized.includes('colis')) ||
+      (currentMode.includes('aerien') && normalized.includes('colis'))
+    ) {
+      return normalized.includes('vrac') ? 'Vrac' : 'Colis'
+    }
 
-  if (normalized.includes('colis')) {
-    return 'Colis'
+    if (normalized.includes('colis')) {
+      return 'Colis'
+    }
   }
 
   return undefined
