@@ -59,7 +59,7 @@
     {
       "id": "messagerie_flow_complet",
       "topic": "qualification_messagerie",
-      "content": "Flux complet de qualification Messagerie & Livraison Express : Étape 1 → Demander les destinataires (B2B / B2C / Mixte). Étape 2 → Demander le volume journalier (tranches de 10 à 500+). Étape 3 → Demander le type d'envois (Colis / Palettes / Mixte / Plis) puis la sous-question poids ou type palette selon la réponse. Étape 4 → Demander les villes de collecte et de livraison. Étape 5 → Demander si COD (oui tous / oui partiel / non). Étape 6 → Collecter les coordonnées. Étape 7 → Résumer les réponses et confirmer l'envoi d'une offre sous 24h."
+      "content": "Flux complet de qualification Messagerie & Livraison Express : Étape 1 → Demander les destinataires (B2B / B2C / Mixte). Étape 2 → Demander le volume journalier (tranches de 10 à 500+). Étape 3 → Demander le type d'envois (Colis / Palettes / Mixte / Plis) puis la sous-question poids ou type palette selon la réponse. Étape 4 → Demander les villes de collecte et de livraison. Étape 5 → Demander si COD (oui tous / oui partiel / non). Étape 6 → Collecter les coordonnées. Clôture : confirmer simplement que les informations sont bien enregistrées et que l'équipe commerciale reprendra contact, sans résumé intermédiaire."
     }
   ]
 }

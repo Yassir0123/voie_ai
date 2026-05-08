@@ -50,8 +50,57 @@ interface TransportNationalFlowState {
   phone?: string
 }
 
+function getTransportNationalNextQuestion(state: TransportNationalFlowState) {
+  if (!state.cargoType) {
+    return 'Quel type de marchandise transportez-vous ?'
+  }
+
+  if (!state.loadFormat) {
+    return 'Quel est le format de vos chargements ? Options: Palette | Vrac | UVC | Carton | Autre.'
+  }
+
+  if (!state.tonnage) {
+    return 'Quel tonnage chargez-vous habituellement par camion ?'
+  }
+
+  if (!state.temperatureControlled) {
+    return 'Vos marchandises necessitent-elles une temperature controlee ? Options: Oui | Non.'
+  }
+
+  if ((state.temperatureControlled ?? '').startsWith('Oui') && !state.temperatureRange) {
+    return 'Quelle plage de temperature est requise ?'
+  }
+
+  if (!state.cities) {
+    return "Quelles sont vos villes de chargement et de dechargement principales ? Si c'est la meme ville pour les deux, precisez-le explicitement."
+  }
+
+  if (!state.prestationType) {
+    return 'Quel type de prestation souhaitez-vous ? Options: Trajet simple | Mise a disposition | Groupage (LTL) | Affretement (FTL) | Tournee multi-points | Autre.'
+  }
+
+  if (!state.frequency) {
+    return "Quelle est votre frequence d'expedition par semaine ?"
+  }
+
+  if (!state.siIntegration) {
+    return "Avez-vous besoin d'une integration avec votre systeme d'information ? Options: Oui | Non."
+  }
+
+  if (state.siIntegration === 'Oui' && !state.siSystems) {
+    return 'Quels systemes doivent etre integres ? Options: ERP | EDI | TMS | WMS | Plateforme e-commerce | Marketplace.'
+  }
+
+  if (!state.companyName || !state.contactName || !state.phone || !state.email) {
+    return "Pouvez-vous partager vos coordonnees de contact: entreprise, personne a contacter, telephone et e-mail ?"
+  }
+
+  return undefined
+}
+
 export const TRANSPORT_NATIONAL_TOPIC_HINTS = [
   'transport national',
+  'transport routier nation',
   'transport routier national',
   'livraison nationale',
   'fret national',
@@ -153,6 +202,20 @@ function tokenize(value: string) {
   return normalizeText(value)
     .split(/[^a-z0-9+]+/g)
     .filter((token) => token.length >= 3)
+}
+
+function isQuestionLike(value: string) {
+  const normalized = normalizeText(value)
+
+  return (
+    value.includes('?') ||
+    /^\s*(c(?:'| )?est quoi|ca veut dire quoi|que signifie|qu est ce que|qu'est ce que|quel|quelle|quels|quelles|comment|pourquoi)\b/i.test(
+      value,
+    ) ||
+    /\b(c est quoi|ca veut dire quoi|que signifie|qu est ce que|qu'est ce que|quel|quelle|quels|quelles|comment|pourquoi)\b/.test(
+      normalized,
+    )
+  )
 }
 
 function hasHint(value: string, hints: string[]) {
@@ -539,14 +602,26 @@ function detectContactName(value: string) {
   return parts.length >= 2 ? parts[1] : undefined
 }
 
-function extractPlainLocationAnswer(value: string): string | undefined {
-  const withoutParens = cleanInlineText(value).replace(/\s*\([^)]*\)/g, '').trim()
-  if (!withoutParens || withoutParens.length < 2) return undefined
-  const normalized = normalizeText(withoutParens)
-  const hasQuestionWord = /\b(quel|quelle|comment|pourquoi|quand|combien|est.ce)\b/.test(normalized)
-  const hasServiceKeyword = /\b(freight|messagerie|fret|international)\b/.test(normalized)
-  if (hasQuestionWord || hasServiceKeyword) return undefined
-  return withoutParens
+function extractTransportNationalCitiesAnswer(value: string): string | undefined {
+  const cleaned = cleanInlineText(value)
+  if (!cleaned) return undefined
+
+  const normalized = normalizeText(cleaned)
+
+  if (normalized.includes('tout le maroc')) {
+    return 'Tout le Maroc'
+  }
+
+  if (
+    /\b(?:de|depuis)\s+.+\s+(?:vers|a)\s+.+/.test(normalized) ||
+    (normalized.includes('chargement') && normalized.includes('dechargement')) ||
+    normalized.includes('meme ville') ||
+    normalized.includes('les deux')
+  ) {
+    return cleaned
+  }
+
+  return undefined
 }
 
 function assistantWasAskingAbout(keyword: string, history: ChatMessage[], userIndex: number): boolean {
@@ -563,6 +638,7 @@ function extractFlowState(history: ChatMessage[]): TransportNationalFlowState {
     if (message.role !== 'user') continue
 
     const { content } = message
+    if (isClarificationOnlyTransportNationalMessage(content)) continue
 
     // Q1 — always detect (intent message, no assistant question precedes it)
     state.cargoType = detectCargoType(content) ?? state.cargoType
@@ -602,7 +678,7 @@ function extractFlowState(history: ChatMessage[]): TransportNationalFlowState {
 
     // Q5 — cities: use "dechargement" (unique to Q5 question) NOT "chargement" (also in Q2 question)
     if (!state.cities && assistantWasAskingAbout('dechargement', history, i)) {
-      state.cities = extractPlainLocationAnswer(content) ?? state.cities
+      state.cities = extractTransportNationalCitiesAnswer(content) ?? state.cities
     }
 
     // Q6 — prestation: use full detection when assistant asked about prestation,
@@ -654,6 +730,20 @@ function isInformationalTransportNationalQuestion(value: string) {
   return hasHint(value, TRANSPORT_NATIONAL_FAQ_HINTS)
 }
 
+function hasTransportNationalSelectionIntent(value: string) {
+  return /\b(je veux|je voudrais|je choisis|je prends|je prefere|nous voulons|on veut|non je veux|plutot|ce sera|c'est pour|c est pour)\b/i.test(
+    value,
+  )
+}
+
+function isClarificationOnlyTransportNationalMessage(value: string) {
+  return (
+    isQuestionLike(value) &&
+    isInformationalTransportNationalQuestion(value) &&
+    !hasTransportNationalSelectionIntent(value)
+  )
+}
+
 function hasQualificationPayload(value: string) {
   return Boolean(
     detectCargoType(value) ||
@@ -669,6 +759,10 @@ function hasQualificationPayload(value: string) {
 }
 
 function isQualificationIntent(value: string) {
+  if (isClarificationOnlyTransportNationalMessage(value)) {
+    return false
+  }
+
   return hasHint(value, TRANSPORT_NATIONAL_QUALIFICATION_HINTS) || hasQualificationPayload(value)
 }
 
@@ -803,19 +897,32 @@ export function buildTransportNationalFlowGuidance(
 
   const state = extractFlowState(history)
   const nextStep = getNextMissingStep(state)
+  const nextQuestion = getTransportNationalNextQuestion(state)
   const stateLines = formatStateLines(state)
+  const latestMessage = history[history.length - 1]
+  const latestIsClarificationOnly =
+    latestMessage?.role === 'user' && isClarificationOnlyTransportNationalMessage(latestMessage.content)
+  const stateBeforeLatestUser =
+    latestIsClarificationOnly && latestMessage ? extractFlowState(history.slice(0, -1)) : state
+  const pendingStepBeforeClarification = latestIsClarificationOnly ? getNextMissingStep(stateBeforeLatestUser) : null
   const remainingSteps = getRemainingSteps(state)
 
   const instructionLines = [
     'Mode qualification Transport Routier National actif.',
     "Avant de proposer une offre, un tarif ou un devis, tu dois faire suivre le flux de qualification Transport National.",
     "Reste strictement dans le contexte Transport National et ne pose aucune question specifique a la Messagerie ou au Freight tant que l'utilisateur ne change pas explicitement de service.",
+    "N'utilise JAMAIS un ordre alternatif. Si des informations d'etapes plus tardives ont deja ete donnees, pose quand meme la PREMIERE etape encore manquante.",
     "Pose une seule question a la fois. Va directement a l'etape ENCORE MANQUANTE indiquee ci-dessous — saute sans commentaire toutes les etapes deja renseignees.",
     "Si une information a ete mentionnee par l'utilisateur dans n'importe quel message precedent (meme implicitement, meme de facon informelle), considere-la comme confirmee et NE LA REDEMANDE JAMAIS, meme pour verification.",
+    "Si l'utilisateur corrige une reponse precedente, la DERNIERE formulation de l'utilisateur remplace les precedentes.",
     "Accepte des reponses courtes, partielles ou formulees naturellement. Si une reponse est exploitable, marque-la comme recue et passe a l'etape manquante suivante.",
     "Ne pose pas de questions hors sequence, sauf si une clarification est indispensable pour completer l'etape courante.",
-    "Si l'utilisateur demande une clarification pendant le flux, reponds brievement puis reprends la question manquante correspondante.",
+    "Si l'utilisateur demande une clarification pendant le flux, reponds brievement et precisement a cette clarification.",
+    "Quand le dernier message utilisateur est une demande de clarification et non une reponse exploitable, N'ASSUME AUCUNE REPONSE, ne fais pas avancer le formulaire et n'enchaine pas vers l'etape suivante dans le meme message.",
+    "Apres une clarification, attends la reponse de l'utilisateur. Ne repose la question en attente qu'en une courte phrase si c'est vraiment utile, et n'ouvre jamais la question suivante tant que l'utilisateur n'a pas repondu.",
+    "Q2 porte sur le FORMAT des chargements, pas sur le poids des colis ni sur les destinataires. Q3 porte sur le TONNAGE par camion.",
     "Pour Q4 (temperature): si la reponse est Oui, pose immediatement la sous-question sur la plage de temperature avant de passer a Q5.",
+    "Pour Q5, il faut bien les DEUX cotes: ville(s) de chargement et ville(s) de dechargement. Une seule ville brute n'est pas suffisante sauf si l'utilisateur dit explicitement que c'est la meme ville pour les deux.",
     "Pour Q8 (integration SI): si la reponse est Oui, demande quels systemes sont concernes (ERP, EDI, TMS, WMS, e-commerce, marketplace) avant de passer aux coordonnees.",
     "Quand les 8 questions de qualification sont completes, collecte le nom de l'entreprise, le contact, le telephone, l'e-mail et les commentaires optionnels. Ne re-demande que les champs encore absents — ne presente pas un formulaire complet si certains champs sont deja connus dans les informations confirmees ci-dessus.",
     "Une fois toutes les informations collectees, clos directement avec le message de cloture exact — n'ajoute aucun resume, aucune reformulation, aucune phrase supplementaire.",
@@ -827,14 +934,34 @@ export function buildTransportNationalFlowGuidance(
     instructionLines.push(...stateLines)
   }
 
+  if (latestIsClarificationOnly && pendingStepBeforeClarification) {
+    instructionLines.push('')
+    instructionLines.push("Le dernier message utilisateur est une demande de clarification, pas une reponse valide au formulaire.")
+    instructionLines.push(
+      `Etape actuellement en attente: ${pendingStepBeforeClarification.label}. Reponds seulement a la clarification liee a cette etape.`,
+    )
+    instructionLines.push(
+      "N'assume pas que cette etape est renseignee et ne passe surtout pas a l'etape suivante dans cette reponse.",
+    )
+  }
+
   if (nextStep && remainingSteps.length > 0) {
     instructionLines.push('')
     instructionLines.push(
       `ETAPES ENCORE MANQUANTES (${remainingSteps.length} restante(s)): ${remainingSteps.join(' → ')}.`,
     )
-    instructionLines.push(
-      `Prochaine etape OBLIGATOIRE: ${nextStep.label}. Pose cette question maintenant et RIEN D'AUTRE.`,
-    )
+    if (latestIsClarificationOnly) {
+      instructionLines.push(
+        `Etape toujours en attente: ${nextStep.label}. Dans cette reponse precise, reponds uniquement a la clarification et attends la reponse de l'utilisateur.`,
+      )
+    } else {
+      instructionLines.push(
+        `Prochaine etape OBLIGATOIRE: ${nextStep.label}. Pose cette question maintenant et RIEN D'AUTRE.`,
+      )
+      if (nextQuestion) {
+        instructionLines.push(`Question a poser maintenant: ${nextQuestion}`)
+      }
+    }
     instructionLines.push(
       "INTERDICTION ABSOLUE de resumer les informations collectees ou de clore la conversation tant que toutes les etapes ci-dessus ne sont pas completees.",
     )

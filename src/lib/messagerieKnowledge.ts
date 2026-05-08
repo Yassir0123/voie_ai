@@ -43,6 +43,40 @@ interface MessagerieFlowState {
   phone?: string
 }
 
+function getMessagerieNextQuestion(state: MessagerieFlowState) {
+  if (!state.destinataires) {
+    return 'Qui sont vos destinataires ? Options: B2B | B2C | Mixte B2B + B2C.'
+  }
+
+  if (!state.volume) {
+    return "Quel volume d'envois effectuez-vous par jour ?"
+  }
+
+  if (!state.shipmentType) {
+    return "Quel est le type de vos envois ? Options: Colis | Palettes | Mixte (colis + palettes) | Plis / documents."
+  }
+
+  if ((state.shipmentType === 'Colis' || state.shipmentType === 'Palettes') && !state.shipmentDetail) {
+    return state.shipmentType === 'Colis'
+      ? 'Quelle est la tranche de poids de vos colis ? Options: 0 a 25 kg | 25 a 50 kg | 50 kg et plus.'
+      : 'Quel type de palette expediez-vous ? Options: Palette standard | Demi-palette | Palette industrielle | Palette hors gabarit / sur mesure.'
+  }
+
+  if (!state.coverage) {
+    return "Quelles sont vos villes de collecte et vos villes de livraison ? Si c'est la meme ville pour les deux, precisez-le explicitement."
+  }
+
+  if (!state.cod) {
+    return 'Proposez-vous la livraison contre remboursement (COD) ? Options: Oui sur tous | Oui sur une partie | Non.'
+  }
+
+  if (!state.email || !state.phone) {
+    return "Pouvez-vous partager vos coordonnees de contact: entreprise, personne a contacter, telephone et e-mail ?"
+  }
+
+  return undefined
+}
+
 const MESSAGERIE_TOPIC_HINTS = [
   'messagerie',
   'livraison express',
@@ -143,6 +177,20 @@ function tokenize(value: string) {
   return normalizeText(value)
     .split(/[^a-z0-9+]+/g)
     .filter((token) => token.length >= 3)
+}
+
+function isQuestionLike(value: string) {
+  const normalized = normalizeText(value)
+
+  return (
+    value.includes('?') ||
+    /^\s*(c(?:'| )?est quoi|ca veut dire quoi|que signifie|qu est ce que|qu'est ce que|quel|quelle|quels|quelles|comment|pourquoi)\b/i.test(
+      value,
+    ) ||
+    /\b(c est quoi|ca veut dire quoi|que signifie|qu est ce que|qu'est ce que|quel|quelle|quels|quelles|comment|pourquoi)\b/.test(
+      normalized,
+    )
+  )
 }
 
 function hasHint(value: string, hints: string[]) {
@@ -432,6 +480,10 @@ function extractFlowState(history: ChatMessage[]) {
     .reduce<MessagerieFlowState>((state, message) => {
       const { content } = message
 
+      if (isClarificationOnlyMessagerieMessage(content)) {
+        return state
+      }
+
       state.destinataires = detectDestinataires(content) ?? state.destinataires
       state.volume = detectVolume(content) ?? state.volume
       state.shipmentType = detectShipmentType(content) ?? state.shipmentType
@@ -457,6 +509,16 @@ function isInformationalMessagerieQuestion(value: string) {
   return hasHint(value, MESSAGERIE_FAQ_HINTS)
 }
 
+function hasMessagerieSelectionIntent(value: string) {
+  return /\b(je veux|je voudrais|je choisis|je prends|je prefere|nous voulons|on veut|non je veux|plutot|ce sera|c'est pour|c est pour)\b/i.test(
+    value,
+  )
+}
+
+function isClarificationOnlyMessagerieMessage(value: string) {
+  return isQuestionLike(value) && isInformationalMessagerieQuestion(value) && !hasMessagerieSelectionIntent(value)
+}
+
 function hasQualificationPayload(value: string) {
   return Boolean(
     detectDestinataires(value) ||
@@ -471,6 +533,10 @@ function hasQualificationPayload(value: string) {
 }
 
 function isQualificationIntent(value: string) {
+  if (isClarificationOnlyMessagerieMessage(value)) {
+    return false
+  }
+
   return hasHint(value, MESSAGERIE_QUALIFICATION_HINTS) || hasQualificationPayload(value)
 }
 
@@ -591,15 +657,27 @@ export function buildMessagerieFlowGuidance(
 
   const state = extractFlowState(history)
   const nextStep = getNextMissingStep(state)
+  const nextQuestion = getMessagerieNextQuestion(state)
   const stateLines = formatStateLines(state)
+  const latestMessage = history[history.length - 1]
+  const latestIsClarificationOnly =
+    latestMessage?.role === 'user' && isClarificationOnlyMessagerieMessage(latestMessage.content)
+  const stateBeforeLatestUser =
+    latestIsClarificationOnly && latestMessage ? extractFlowState(history.slice(0, -1)) : state
+  const pendingStepBeforeClarification = latestIsClarificationOnly ? getNextMissingStep(stateBeforeLatestUser) : null
 
   const instructionLines = [
     'Mode qualification Messagerie & Livraison Express actif.',
     "Avant de proposer une offre, un tarif ou un devis, tu dois faire suivre le flux de qualification Messagerie.",
     "Pose une seule question a la fois et respecte l'ordre: destinataires, volume quotidien, type d'envois, villes de collecte/livraison, COD, puis coordonnees client.",
+    "N'utilise JAMAIS un ordre alternatif. Si des informations d'etapes plus tardives ont deja ete donnees, pose quand meme la PREMIERE etape encore manquante.",
     "Reutilise les informations deja donnees dans l'historique et ne redemande pas une reponse si elle est deja claire.",
-    "Si l'utilisateur demande une clarification pendant le flux, reponds brievement puis reprends la question manquante correspondante.",
-    "Si le type d'envois est Colis, demande ensuite la tranche de poids. Si le type est Palettes, demande ensuite le type de palette.",
+    "Si l'utilisateur corrige une reponse precedente, la DERNIERE formulation de l'utilisateur remplace les precedentes.",
+    "Si l'utilisateur demande une clarification pendant le flux, reponds brievement et precisement a cette clarification.",
+    "Quand le dernier message utilisateur est une demande de clarification et non une reponse exploitable, N'ASSUME AUCUNE REPONSE et ne fais pas avancer le formulaire dans le meme message.",
+    "Apres une clarification, attends la reponse de l'utilisateur. Ne passe jamais a la question suivante tant que l'utilisateur n'a pas repondu.",
+    "Si le type d'envois est Colis, demande ensuite la tranche de poids, mais JAMAIS avant que destinataires et volume ne soient deja confirmes. Si le type est Palettes, demande ensuite le type de palette, avec la meme regle.",
+    "Pour la couverture geographique, une seule ville brute n'est pas suffisante sauf si l'utilisateur dit explicitement que la collecte et la livraison sont dans cette meme ville, ou indique 'Tout le Maroc'.",
     "Quand les 5 questions de qualification sont completes, collecte le nom de l'entreprise, le contact, le telephone, l'e-mail et les commentaires optionnels.",
     "Une fois toutes les informations collectees, clos directement avec le message de cloture exact — n'ajoute aucun resume, aucune reformulation, aucune phrase supplementaire.",
   ]
@@ -610,9 +688,26 @@ export function buildMessagerieFlowGuidance(
     instructionLines.push(...stateLines)
   }
 
+  if (latestIsClarificationOnly && pendingStepBeforeClarification) {
+    instructionLines.push('')
+    instructionLines.push("Le dernier message utilisateur est une demande de clarification, pas une reponse valide au formulaire.")
+    instructionLines.push(
+      `Etape actuellement en attente: ${pendingStepBeforeClarification.label}. Reponds seulement a la clarification liee a cette etape.`,
+    )
+  }
+
   if (nextStep) {
     instructionLines.push('')
-    instructionLines.push(`Prochaine etape a couvrir en priorite: ${nextStep.label}.`)
+    if (latestIsClarificationOnly) {
+      instructionLines.push(
+        `Etape toujours en attente: ${nextStep.label}. Dans cette reponse precise, reponds uniquement a la clarification et attends la reponse de l'utilisateur.`,
+      )
+    } else {
+      instructionLines.push(`Prochaine etape a couvrir en priorite: ${nextStep.label}.`)
+      if (nextQuestion) {
+        instructionLines.push(`Question a poser maintenant: ${nextQuestion}`)
+      }
+    }
   }
 
   return {

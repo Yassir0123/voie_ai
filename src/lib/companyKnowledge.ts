@@ -16,7 +16,6 @@ import {
   buildTransportNationalFlowGuidance,
   TRANSPORT_NATIONAL_HINTS,
   TRANSPORT_NATIONAL_RAG_KNOWLEDGE,
-  TRANSPORT_NATIONAL_TOPIC_HINTS,
   isTransportNationalTopicReference,
 } from './transportNationalKnowledge'
 
@@ -706,12 +705,24 @@ function formatKnowledgeDoc(doc: KnowledgeDoc) {
   return `[Exemple metier] ${doc.title}\n${doc.content}`
 }
 
+function hasExplicitTransportNationalSignal(content: string) {
+  const normalized = normalizeText(content)
+
+  return (
+    normalized.includes('transport routier nation') ||
+    normalized.includes('service de transport routier nation') ||
+    normalized.includes('service transport routier nation') ||
+    normalized.includes('transport national') ||
+    normalized.includes('translines')
+  )
+}
+
 function classifyServiceSignal(content: string): ActiveService {
   const isMessagerie = isMessagerieTopicReference(content)
   const isFreight = isFreightTopicReference(content)
   // Transport national check: must not look like international freight
   const isTransportNational =
-    isTransportNationalTopicReference(content) &&
+    (isTransportNationalTopicReference(content) || hasExplicitTransportNationalSignal(content)) &&
     !content.toLowerCase().includes('international') &&
     !content.toLowerCase().includes('import') &&
     !content.toLowerCase().includes('export')

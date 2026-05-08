@@ -161,6 +161,20 @@ function tokenize(value: string) {
     .filter((token) => token.length >= 3)
 }
 
+function isQuestionLike(value: string) {
+  const normalized = normalizeText(value)
+
+  return (
+    value.includes('?') ||
+    /^\s*(c(?:'| )?est quoi|ca veut dire quoi|que signifie|qu est ce que|qu'est ce que|quel|quelle|quels|quelles|comment|pourquoi)\b/i.test(
+      value,
+    ) ||
+    /\b(c est quoi|ca veut dire quoi|que signifie|qu est ce que|qu'est ce que|quel|quelle|quels|quelles|comment|pourquoi)\b/.test(
+      normalized,
+    )
+  )
+}
+
 function hasHint(value: string, hints: string[]) {
   const normalized = normalizeText(value)
   const compact = compactText(value)
@@ -698,6 +712,8 @@ function extractFlowState(history: ChatMessage[]) {
     if (message.role !== 'user') continue
 
     const { content } = message
+    if (isClarificationOnlyFreightMessage(content)) continue
+
     const route = detectRouteEndpoints(content)
 
     state.serviceType = detectServiceType(content) ?? state.serviceType
@@ -758,6 +774,16 @@ function isInformationalFreightQuestion(value: string) {
   return hasHint(value, FREIGHT_FAQ_HINTS)
 }
 
+function hasFreightSelectionIntent(value: string) {
+  return /\b(je veux|je voudrais|je choisis|je prends|je prefere|nous voulons|on veut|non je veux|plutot|ce sera|c'est pour|c est pour)\b/i.test(
+    value,
+  )
+}
+
+function isClarificationOnlyFreightMessage(value: string) {
+  return isQuestionLike(value) && isInformationalFreightQuestion(value) && !hasFreightSelectionIntent(value)
+}
+
 function hasQualificationPayload(value: string) {
   return Boolean(
     detectServiceType(value) ||
@@ -777,6 +803,10 @@ function hasQualificationPayload(value: string) {
 }
 
 function isQualificationIntent(value: string) {
+  if (isClarificationOnlyFreightMessage(value)) {
+    return false
+  }
+
   return hasHint(value, FREIGHT_QUALIFICATION_HINTS) || hasQualificationPayload(value)
 }
 
@@ -954,6 +984,12 @@ export function buildFreightFlowGuidance(
   const state = extractFlowState(history)
   const nextStep = getNextMissingStep(state)
   const stateLines = formatStateLines(state)
+  const latestMessage = history[history.length - 1]
+  const latestIsClarificationOnly =
+    latestMessage?.role === 'user' && isClarificationOnlyFreightMessage(latestMessage.content)
+  const stateBeforeLatestUser =
+    latestIsClarificationOnly && latestMessage ? extractFlowState(history.slice(0, -1)) : state
+  const pendingStepBeforeClarification = latestIsClarificationOnly ? getNextMissingStep(stateBeforeLatestUser) : null
 
   const instructionLines = [
     'Mode qualification Freight & Transport International actif.',
@@ -961,9 +997,12 @@ export function buildFreightFlowGuidance(
     "Reste strictement dans le contexte Freight actif et ne pose aucune question specifique a la Messagerie tant que l'utilisateur ne change pas explicitement de service.",
     "Pose une seule question a la fois. Va directement a l'etape ENCORE MANQUANTE indiquee ci-dessous — saute sans commentaire toutes les etapes deja renseignees.",
     "Si une information a ete mentionnee par l'utilisateur dans n'importe quel message precedent (meme implicitement, meme de facon informelle), considere-la comme confirmee et NE LA REDEMANDE JAMAIS, meme pour verification.",
+    "Si l'utilisateur corrige une reponse precedente, la DERNIERE formulation de l'utilisateur remplace les precedentes.",
     "Accepte des reponses courtes, partielles ou formulees naturellement. Si une reponse est exploitable, marque-la comme recue et passe a l'etape manquante suivante.",
     "Ne pose pas de questions hors sequence, sauf si une clarification est indispensable pour completer l'etape courante.",
-    "Si l'utilisateur demande une clarification pendant le flux, reponds brievement puis reprends la question manquante correspondante.",
+    "Si l'utilisateur demande une clarification pendant le flux, reponds brievement et precisement a cette clarification.",
+    "Quand le dernier message utilisateur est une demande de clarification et non une reponse exploitable, N'ASSUME AUCUNE REPONSE, ne fais pas avancer le formulaire et n'enchaine pas vers l'etape suivante dans le meme message.",
+    "Apres une clarification, attends la reponse de l'utilisateur. Ne repose la question en attente qu'en une courte phrase si c'est vraiment utile, et n'ouvre jamais la question suivante tant que l'utilisateur n'a pas repondu.",
     "Pour Q6, adapte la question au mode de transport deja choisi: Colis/Vrac si LCL ou Aerien; type de conteneur (20', 40', 40'HC, etc.) si FCL maritime; Camion complet (FTL), Groupage routier (LTL) ou volume en poids/m³ si Routier ou Ferroviaire. N'utilise JAMAIS les termes FCL ou LCL pour le transport routier ou ferroviaire.",
     "Si l'utilisateur ne connait pas son Incoterm, explique brievement qu'il s'agit d'une regle qui repartit les responsabilites de transport, puis aide-le a preciser le niveau de prise en charge souhaite sans inventer d'information.",
     "Quand les 9 questions de qualification sont completes, collecte le nom de l'entreprise, le contact, le telephone, l'e-mail et les commentaires optionnels. Ne re-demande que les champs encore absents — ne presente pas un formulaire complet si certains champs sont deja connus dans les informations confirmees ci-dessus.",
@@ -976,6 +1015,17 @@ export function buildFreightFlowGuidance(
     instructionLines.push(...stateLines)
   }
 
+  if (latestIsClarificationOnly && pendingStepBeforeClarification) {
+    instructionLines.push('')
+    instructionLines.push("Le dernier message utilisateur est une demande de clarification, pas une reponse valide au formulaire.")
+    instructionLines.push(
+      `Etape actuellement en attente: ${pendingStepBeforeClarification.label}. Reponds seulement a la clarification liee a cette etape.`,
+    )
+    instructionLines.push(
+      "N'assume pas que cette etape est renseignee et ne passe surtout pas a l'etape suivante dans cette reponse.",
+    )
+  }
+
   const remainingSteps = getRemainingSteps(state)
 
   if (nextStep && remainingSteps.length > 0) {
@@ -983,9 +1033,15 @@ export function buildFreightFlowGuidance(
     instructionLines.push(
       `ETAPES ENCORE MANQUANTES (${remainingSteps.length} restante(s)): ${remainingSteps.join(' → ')}.`,
     )
-    instructionLines.push(
-      `Prochaine etape OBLIGATOIRE: ${nextStep.label}. Pose cette question maintenant et RIEN D'AUTRE.`,
-    )
+    if (latestIsClarificationOnly) {
+      instructionLines.push(
+        `Etape toujours en attente: ${nextStep.label}. Dans cette reponse precise, reponds uniquement a la clarification et attends la reponse de l'utilisateur.`,
+      )
+    } else {
+      instructionLines.push(
+        `Prochaine etape OBLIGATOIRE: ${nextStep.label}. Pose cette question maintenant et RIEN D'AUTRE.`,
+      )
+    }
     instructionLines.push(
       "INTERDICTION ABSOLUE de resumer les informations collectees ou de clore la conversation tant que toutes les etapes ci-dessus ne sont pas completees.",
     )
