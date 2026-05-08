@@ -1,7 +1,12 @@
 import finetuningDatasetRaw from './finetuning_dataset_v2.jsonl?raw'
 import type { ChatMessage } from './groq'
+import {
+  buildMessagerieFlowGuidance,
+  MESSAGERIE_HINTS,
+  MESSAGERIE_RAG_KNOWLEDGE,
+} from './messagerieKnowledge'
 
-type KnowledgeSourceType = 'company' | 'finetuning'
+type KnowledgeSourceType = 'company' | 'finetuning' | 'messagerie_rag'
 
 interface KnowledgeDoc {
   id: string
@@ -462,6 +467,19 @@ function buildKeywordsFromText(value: string, limit = 18) {
   return [...new Set(tokenize(value))].slice(0, limit)
 }
 
+function repairImportedText(value: string) {
+  if (!/[ÃÂâ]/.test(value)) {
+    return value
+  }
+
+  try {
+    const bytes = Uint8Array.from([...value].map((char) => char.charCodeAt(0)))
+    return new TextDecoder('utf-8').decode(bytes)
+  } catch {
+    return value
+  }
+}
+
 function buildExampleTitle(question: string, category: string, index: number) {
   const normalizedCategory = category === 'messagerie' ? 'Messagerie' : category === 'transport' ? 'Transport' : 'Metier'
   const snippet = question.trim().replace(/\s+/g, ' ').slice(0, 64)
@@ -490,8 +508,12 @@ function parseFinetuningDataset(rawDataset: string): KnowledgeDoc[] {
     .flatMap((line, index) => {
       try {
         const parsed = JSON.parse(line) as FinetuningDatasetLine
-        const userMessage = parsed.messages?.find((message) => message.role === 'user')?.content?.trim()
-        const assistantMessage = parsed.messages?.find((message) => message.role === 'assistant')?.content?.trim()
+        const userMessage = repairImportedText(
+          parsed.messages?.find((message) => message.role === 'user')?.content?.trim() ?? '',
+        )
+        const assistantMessage = repairImportedText(
+          parsed.messages?.find((message) => message.role === 'assistant')?.content?.trim() ?? '',
+        )
 
         if (!userMessage || !assistantMessage) {
           return []
@@ -516,8 +538,8 @@ function parseFinetuningDataset(rawDataset: string): KnowledgeDoc[] {
 }
 
 const FINETUNING_KNOWLEDGE = parseFinetuningDataset(finetuningDatasetRaw)
-const KNOWLEDGE_BASE = [...COMPANY_KNOWLEDGE, ...FINETUNING_KNOWLEDGE]
-const SCOPED_HINTS = [...COMPANY_HINTS, ...FINETUNING_HINTS]
+const KNOWLEDGE_BASE = [...COMPANY_KNOWLEDGE, ...FINETUNING_KNOWLEDGE, ...MESSAGERIE_RAG_KNOWLEDGE]
+const SCOPED_HINTS = [...COMPANY_HINTS, ...FINETUNING_HINTS, ...MESSAGERIE_HINTS]
 const SCOPE_VOCABULARY = new Set(KNOWLEDGE_BASE.flatMap((doc) => tokenize(`${doc.title} ${doc.category} ${doc.content} ${doc.keywords.join(' ')}`)))
 const META_ALLOWED_VOCABULARY = new Set([...META_ALLOWED_TERMS, ...META_SCOPE_HINTS].flatMap((value) => tokenize(value)))
 
@@ -652,6 +674,10 @@ function formatKnowledgeDoc(doc: KnowledgeDoc) {
     return `[Source societe] ${doc.title}${doc.url ? ` (${doc.url})` : ''}\n${doc.content}`
   }
 
+  if (doc.sourceType === 'messagerie_rag') {
+    return `[Procedure messagerie] ${doc.title}\n${doc.content}`
+  }
+
   return `[Exemple metier] ${doc.title}\n${doc.content}`
 }
 
@@ -670,6 +696,7 @@ export function buildKnowledgeContext(currentQuestion: string, history: ChatMess
   }
 
   const retrievalQuery = canUseScopedFollowUp ? buildRetrievalQuery(currentQuestion, history) : currentQuestion
+  const messagerieGuidance = buildMessagerieFlowGuidance(currentQuestion, history)
   const rankedDocs = KNOWLEDGE_BASE.map((doc) => scoreDoc(doc, retrievalQuery))
     .filter((entry) => entry.score > 0)
     .sort((left, right) => {
@@ -680,12 +707,17 @@ export function buildKnowledgeContext(currentQuestion: string, history: ChatMess
       return right.matchCount - left.matchCount
     })
 
-  const selectedDocs = rankedDocs.length > 0
-    ? rankedDocs.slice(0, 6).map((entry) => entry.doc)
-    : COMPANY_KNOWLEDGE.filter((doc) => doc.id === 'overview' || doc.id === 'contact').slice(0, 2)
+  const fallbackDocs = COMPANY_KNOWLEDGE.filter((doc) => doc.id === 'overview' || doc.id === 'contact').slice(0, 2)
+  const selectedDocs = [
+    ...(rankedDocs.length > 0 ? rankedDocs.slice(0, 6).map((entry) => entry.doc) : fallbackDocs),
+    ...((messagerieGuidance?.priorityDocIds ?? [])
+      .map((priorityId) => KNOWLEDGE_BASE.find((doc) => doc.id === priorityId))
+      .filter((doc): doc is KnowledgeDoc => Boolean(doc))),
+  ].filter((doc, index, docs) => docs.findIndex((entry) => entry.id === doc.id) === index)
 
   const companyDocs = selectedDocs.filter((doc) => doc.sourceType === 'company').slice(0, 4)
   const finetuningDocs = selectedDocs.filter((doc) => doc.sourceType === 'finetuning').slice(0, 4)
+  const messagerieDocs = selectedDocs.filter((doc) => doc.sourceType === 'messagerie_rag').slice(0, 4)
 
   const contextParts = [
     'Perimetre de reponse obligatoire.',
@@ -697,6 +729,12 @@ export function buildKnowledgeContext(currentQuestion: string, history: ChatMess
     '',
   ]
 
+  if (messagerieGuidance) {
+    contextParts.push('Regles operationnelles messagerie:')
+    contextParts.push(messagerieGuidance.instructionBlock)
+    contextParts.push('')
+  }
+
   if (companyDocs.length > 0) {
     contextParts.push('Connaissances societe pertinentes:')
     contextParts.push(...companyDocs.map((doc) => formatKnowledgeDoc(doc)))
@@ -706,6 +744,12 @@ export function buildKnowledgeContext(currentQuestion: string, history: ChatMess
   if (finetuningDocs.length > 0) {
     contextParts.push('Exemples metier pertinents:')
     contextParts.push(...finetuningDocs.map((doc) => formatKnowledgeDoc(doc)))
+    contextParts.push('')
+  }
+
+  if (messagerieDocs.length > 0) {
+    contextParts.push('Procedures messagerie pertinentes:')
+    contextParts.push(...messagerieDocs.map((doc) => formatKnowledgeDoc(doc)))
   }
 
   return {

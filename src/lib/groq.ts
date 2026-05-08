@@ -22,7 +22,7 @@ export async function requestChatCompletion(messages: ChatMessage[]): Promise<st
   const model = import.meta.env.VITE_GROQ_MODEL?.trim() || DEFAULT_MODEL
 
   if (!apiKey) {
-    throw new Error('Missing VITE_GROQ_API_KEY in frontend-chat/.env')
+    throw new Error('Missing VITE_GROQ_API_KEY in .env')
   }
 
   const response = await fetch(apiUrl, {
