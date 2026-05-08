@@ -645,7 +645,7 @@ function extractUnnamedContactParts(value: string) {
 }
 
 function detectCompanyName(value: string) {
-  const explicitMatch = value.match(/(?:entreprise|societe|company)\s*[:\-]?\s*([^\n,;|]+)/i)
+  const explicitMatch = value.match(/(?:entreprise|societe|company|organisation)\s*[:\-]?\s*([^\n,;|]+)/i)
   if (explicitMatch?.[1]) {
     return cleanInlineText(explicitMatch[1])
   }
@@ -655,11 +655,10 @@ function detectCompanyName(value: string) {
   }
 
   const parts = extractUnnamedContactParts(value)
-  if (parts.length >= 2) {
-    return parts[0]
-  }
-
-  return undefined
+  // Exclude parts that start with person/contact labels — those are the contact name, not the company
+  const personLabelRe = /^(?:nom|prenom|contact|personne|titre|poste|role|m\.|mr|mme|mlle)\s*[:\-]/i
+  const companyPart = parts.find((p) => !personLabelRe.test(p))
+  return companyPart ?? undefined
 }
 
 function detectContactName(value: string) {
@@ -789,9 +788,12 @@ function getRemainingSteps(state: FreightFlowState): string[] {
   if (!state.frequency) steps.push("Q7 - frequence d'expedition")
   if (!state.incoterm) steps.push('Q8 - Incoterm')
   if (!state.cargoType) steps.push('Q9 - type de marchandise')
-  if (!state.companyName || !state.contactName || !state.phone || !state.email) {
-    steps.push('Q10 - coordonnees du client')
-  }
+  const missingContact: string[] = []
+  if (!state.companyName) missingContact.push("nom de l'entreprise")
+  if (!state.contactName) missingContact.push('personne a contacter')
+  if (!state.phone) missingContact.push('telephone')
+  if (!state.email) missingContact.push('e-mail')
+  if (missingContact.length > 0) steps.push(`Q10 - coordonnees (manquants: ${missingContact.join(', ')})`)
   return steps
 }
 
@@ -832,8 +834,13 @@ function getNextMissingStep(state: FreightFlowState) {
     return { docId: 'freight_q9_type_marchandise', label: 'Q9 - type de marchandise' }
   }
 
-  if (!state.companyName || !state.contactName || !state.phone || !state.email) {
-    return { docId: 'freight_coordonnees', label: 'Q10 - coordonnees du client' }
+  const missingContact: string[] = []
+  if (!state.companyName) missingContact.push("nom de l'entreprise")
+  if (!state.contactName) missingContact.push('personne a contacter')
+  if (!state.phone) missingContact.push('telephone')
+  if (!state.email) missingContact.push('e-mail')
+  if (missingContact.length > 0) {
+    return { docId: 'freight_coordonnees', label: `Q10 - coordonnees (manquants: ${missingContact.join(', ')})` }
   }
 
   return null
@@ -922,10 +929,11 @@ export function buildFreightFlowGuidance(
   currentQuestion: string,
   history: ChatMessage[],
 ): FreightFlowGuidance | null {
-  const recentUserMessages = history.filter((message) => message.role === 'user').slice(-6)
+  const allUserMessages = history.filter((message) => message.role === 'user')
+  const recentUserMessages = allUserMessages.slice(-6)
   const activeTopic =
     isFreightTopic(currentQuestion) ||
-    recentUserMessages.some((message) => isFreightTopic(message.content))
+    allUserMessages.some((message) => isFreightTopic(message.content))
 
   if (!activeTopic) {
     return null
@@ -955,8 +963,8 @@ export function buildFreightFlowGuidance(
     "Si l'utilisateur demande une clarification pendant le flux, reponds brievement puis reprends la question manquante correspondante.",
     "Pour Q6, adapte la question au mode de transport deja choisi: Colis/Vrac si LCL ou Aerien; type de conteneur (20', 40', 40'HC, etc.) si FCL maritime; Camion complet (FTL), Groupage routier (LTL) ou volume en poids/m³ si Routier ou Ferroviaire. N'utilise JAMAIS les termes FCL ou LCL pour le transport routier ou ferroviaire.",
     "Si l'utilisateur ne connait pas son Incoterm, explique brievement qu'il s'agit d'une regle qui repartit les responsabilites de transport, puis aide-le a preciser le niveau de prise en charge souhaite sans inventer d'information.",
-    "Quand les 9 questions de qualification sont completes, collecte le nom de l'entreprise, le contact, le telephone, l'e-mail et les commentaires optionnels.",
-    "Une fois toutes les informations collectees, resume les reponses et confirme simplement que l'equipe commerciale reprendra contact prochainement, sans annoncer de prix, de route, de contrainte, ni de delai non presents dans les donnees.",
+    "Quand les 9 questions de qualification sont completes, collecte le nom de l'entreprise, le contact, le telephone, l'e-mail et les commentaires optionnels. Ne re-demande que les champs encore absents — ne presente pas un formulaire complet si certains champs sont deja connus dans les informations confirmees ci-dessus.",
+    "Une fois toutes les informations collectees, clos directement avec le message de cloture exact — n'ajoute aucun resume, aucune reformulation, aucune phrase supplementaire.",
   ]
 
   if (stateLines.length > 0) {
@@ -981,7 +989,7 @@ export function buildFreightFlowGuidance(
   } else if (!nextStep) {
     instructionLines.push('')
     instructionLines.push(
-      "Toutes les etapes de qualification sont completees. Collecte les coordonnees si ce n'est pas encore fait, puis clos la conversation avec le message de cloture fourni.",
+      "FLUX ENTIEREMENT COMPLETE. Reponds avec EXACTEMENT ce message de cloture et RIEN D'AUTRE — sans resume, sans reformulation, sans phrase supplementaire: \"Merci ! Vos informations ont bien ete enregistrees. Notre equipe commerciale va etudier votre dossier et reviendra vers vous tres prochainement. A bientot !\"",
     )
   }
 

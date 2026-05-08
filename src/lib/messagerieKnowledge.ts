@@ -570,10 +570,11 @@ export function buildMessagerieFlowGuidance(
   currentQuestion: string,
   history: ChatMessage[],
 ): MessagerieFlowGuidance | null {
-  const recentUserMessages = history.filter((message) => message.role === 'user').slice(-6)
+  const allUserMessages = history.filter((message) => message.role === 'user')
+  const recentUserMessages = allUserMessages.slice(-6)
   const activeTopic =
     isMessagerieTopic(currentQuestion) ||
-    recentUserMessages.some((message) => isMessagerieTopic(message.content))
+    allUserMessages.some((message) => isMessagerieTopic(message.content))
 
   if (!activeTopic) {
     return null
@@ -600,7 +601,7 @@ export function buildMessagerieFlowGuidance(
     "Si l'utilisateur demande une clarification pendant le flux, reponds brievement puis reprends la question manquante correspondante.",
     "Si le type d'envois est Colis, demande ensuite la tranche de poids. Si le type est Palettes, demande ensuite le type de palette.",
     "Quand les 5 questions de qualification sont completes, collecte le nom de l'entreprise, le contact, le telephone, l'e-mail et les commentaires optionnels.",
-    "Une fois toutes les informations collectees, resume les reponses et confirme qu'une offre personnalisee sera envoyee sous 24h.",
+    "Une fois toutes les informations collectees, clos directement avec le message de cloture exact — n'ajoute aucun resume, aucune reformulation, aucune phrase supplementaire.",
   ]
 
   if (stateLines.length > 0) {

@@ -12,9 +12,16 @@ import {
   MESSAGERIE_RAG_KNOWLEDGE,
   isMessagerieTopicReference,
 } from './messagerieKnowledge'
+import {
+  buildTransportNationalFlowGuidance,
+  TRANSPORT_NATIONAL_HINTS,
+  TRANSPORT_NATIONAL_RAG_KNOWLEDGE,
+  TRANSPORT_NATIONAL_TOPIC_HINTS,
+  isTransportNationalTopicReference,
+} from './transportNationalKnowledge'
 
-type KnowledgeSourceType = 'company' | 'finetuning' | 'messagerie_rag' | 'freight_rag'
-type ActiveService = 'messagerie' | 'freight' | null
+type KnowledgeSourceType = 'company' | 'finetuning' | 'messagerie_rag' | 'freight_rag' | 'transport_national_rag'
+type ActiveService = 'messagerie' | 'freight' | 'transport_national' | null
 
 interface KnowledgeDoc {
   id: string
@@ -546,8 +553,14 @@ function parseFinetuningDataset(rawDataset: string): KnowledgeDoc[] {
 }
 
 const FINETUNING_KNOWLEDGE = parseFinetuningDataset(finetuningDatasetRaw)
-const KNOWLEDGE_BASE = [...COMPANY_KNOWLEDGE, ...FINETUNING_KNOWLEDGE, ...MESSAGERIE_RAG_KNOWLEDGE, ...FREIGHT_RAG_KNOWLEDGE]
-const SCOPED_HINTS = [...COMPANY_HINTS, ...FINETUNING_HINTS, ...MESSAGERIE_HINTS, ...FREIGHT_HINTS]
+const KNOWLEDGE_BASE = [
+  ...COMPANY_KNOWLEDGE,
+  ...FINETUNING_KNOWLEDGE,
+  ...MESSAGERIE_RAG_KNOWLEDGE,
+  ...FREIGHT_RAG_KNOWLEDGE,
+  ...TRANSPORT_NATIONAL_RAG_KNOWLEDGE,
+]
+const SCOPED_HINTS = [...COMPANY_HINTS, ...FINETUNING_HINTS, ...MESSAGERIE_HINTS, ...FREIGHT_HINTS, ...TRANSPORT_NATIONAL_HINTS]
 const SCOPE_VOCABULARY = new Set(KNOWLEDGE_BASE.flatMap((doc) => tokenize(`${doc.title} ${doc.category} ${doc.content} ${doc.keywords.join(' ')}`)))
 const META_ALLOWED_VOCABULARY = new Set([...META_ALLOWED_TERMS, ...META_SCOPE_HINTS].flatMap((value) => tokenize(value)))
 
@@ -681,94 +694,83 @@ function formatKnowledgeDoc(doc: KnowledgeDoc) {
   if (doc.sourceType === 'company') {
     return `[Source societe] ${doc.title}${doc.url ? ` (${doc.url})` : ''}\n${doc.content}`
   }
-
   if (doc.sourceType === 'messagerie_rag') {
     return `[Procedure messagerie] ${doc.title}\n${doc.content}`
   }
-
   if (doc.sourceType === 'freight_rag') {
     return `[Procedure freight] ${doc.title}\n${doc.content}`
   }
-
+  if (doc.sourceType === 'transport_national_rag') {
+    return `[Procedure transport national] ${doc.title}\n${doc.content}`
+  }
   return `[Exemple metier] ${doc.title}\n${doc.content}`
 }
 
+function classifyServiceSignal(content: string): ActiveService {
+  const isMessagerie = isMessagerieTopicReference(content)
+  const isFreight = isFreightTopicReference(content)
+  // Transport national check: must not look like international freight
+  const isTransportNational =
+    isTransportNationalTopicReference(content) &&
+    !content.toLowerCase().includes('international') &&
+    !content.toLowerCase().includes('import') &&
+    !content.toLowerCase().includes('export')
+
+  const signalCount = [isMessagerie, isFreight, isTransportNational].filter(Boolean).length
+
+  // Ambiguous (multiple signals or none) → no clear classification
+  if (signalCount !== 1) return null
+
+  if (isMessagerie) return 'messagerie'
+  if (isFreight) return 'freight'
+  if (isTransportNational) return 'transport_national'
+  return null
+}
+
 function resolveActiveServiceContext(currentQuestion: string, history: ChatMessage[]): ActiveService {
-  // Determine the service already established in prior messages (exclude current, which is the last user msg)
+  // Determine the service established in prior messages (exclude current — the last user msg)
+  // Scan ALL prior messages — qualification flows can run 15+ turns deep so a fixed window loses the trigger
   const priorUserMessages = history
     .filter((message) => message.role === 'user')
     .slice(0, -1)
-    .slice(-8)
 
   let historyService: ActiveService = null
   for (let index = priorUserMessages.length - 1; index >= 0; index -= 1) {
-    const content = priorUserMessages[index].content
-    const isMessagerie = isMessagerieTopicReference(content)
-    const isFreight = isFreightTopicReference(content)
-
-    if (isMessagerie && !isFreight) {
-      historyService = 'messagerie'
-      break
-    }
-
-    if (isFreight && !isMessagerie) {
-      historyService = 'freight'
+    const signal = classifyServiceSignal(priorUserMessages[index].content)
+    if (signal) {
+      historyService = signal
       break
     }
   }
 
-  const currentIsMessagerie = isMessagerieTopicReference(currentQuestion)
-  const currentIsFreight = isFreightTopicReference(currentQuestion)
+  const currentSignal = classifyServiceSignal(currentQuestion)
 
   // No clear signal in current message → stick with history
-  if ((!currentIsMessagerie && !currentIsFreight) || (currentIsMessagerie && currentIsFreight)) {
-    return historyService
+  if (!currentSignal) return historyService
+
+  // Current message has a clear signal but it differs from established history
+  if (historyService && currentSignal !== historyService) {
+    // Short data answers (≤ 5 words) are unlikely to be explicit service-change requests
+    const wordCount = currentQuestion.trim().split(/\s+/).length
+    if (wordCount <= 5) return historyService
   }
 
-  // Current message signals one service unambiguously
-  if (currentIsMessagerie && !currentIsFreight) {
-    // If freight is already established, only switch for longer explicit requests,
-    // not for short data answers (e.g. "20 colis") where "colis" is just an answer to Q6
-    if (historyService === 'freight') {
-      const wordCount = currentQuestion.trim().split(/\s+/).length
-      if (wordCount <= 5) return 'freight'
-    }
-    return 'messagerie'
-  }
-
-  if (currentIsFreight && !currentIsMessagerie) {
-    if (historyService === 'messagerie') {
-      const wordCount = currentQuestion.trim().split(/\s+/).length
-      if (wordCount <= 5) return 'messagerie'
-    }
-    return 'freight'
-  }
-
-  return historyService
+  return currentSignal ?? historyService
 }
 
 function getServiceScopedHistory(history: ChatMessage[], activeService: ActiveService) {
-  if (!activeService) {
-    return history
-  }
+  if (!activeService) return history
 
   let startIndex = 0
 
   for (let index = history.length - 1; index >= 0; index -= 1) {
     const message = history[index]
-    if (message.role !== 'user') {
-      continue
-    }
+    if (message.role !== 'user') continue
 
-    const isMessagerie = isMessagerieTopicReference(message.content)
-    const isFreight = isFreightTopicReference(message.content)
+    const signal = classifyServiceSignal(message.content)
 
-    if (activeService === 'messagerie' && isFreight && !isMessagerie) {
-      startIndex = index + 1
-      break
-    }
-
-    if (activeService === 'freight' && isMessagerie && !isFreight) {
+    // If we encounter a clear signal for a DIFFERENT service, the current flow starts after it
+    if (signal && signal !== activeService) {
       startIndex = index + 1
       break
     }
@@ -778,33 +780,20 @@ function getServiceScopedHistory(history: ChatMessage[], activeService: ActiveSe
 }
 
 function shouldIncludeDocForService(doc: KnowledgeDoc, activeService: ActiveService) {
-  if (!activeService) {
-    return true
-  }
+  if (!activeService) return true
 
   if (doc.sourceType === 'company') {
-    if (activeService === 'messagerie') {
-      return doc.id !== 'global-freight'
-    }
-
-    if (activeService === 'freight') {
-      return doc.id !== 'parcel-delivery'
-    }
+    if (activeService === 'messagerie') return doc.id !== 'global-freight' && doc.id !== 'translines'
+    if (activeService === 'freight') return doc.id !== 'parcel-delivery' && doc.id !== 'translines'
+    if (activeService === 'transport_national') return doc.id !== 'global-freight' && doc.id !== 'parcel-delivery'
   }
 
-  if (doc.sourceType === 'messagerie_rag') {
-    return activeService === 'messagerie'
-  }
-
-  if (doc.sourceType === 'freight_rag') {
-    return activeService === 'freight'
-  }
+  if (doc.sourceType === 'messagerie_rag') return activeService === 'messagerie'
+  if (doc.sourceType === 'freight_rag') return activeService === 'freight'
+  if (doc.sourceType === 'transport_national_rag') return activeService === 'transport_national'
 
   if (doc.sourceType === 'finetuning') {
-    if (activeService === 'messagerie') {
-      return doc.category === 'messagerie' || doc.category === 'metier'
-    }
-
+    if (activeService === 'messagerie') return doc.category === 'messagerie' || doc.category === 'metier'
     return doc.category === 'metier'
   }
 
@@ -812,6 +801,9 @@ function shouldIncludeDocForService(doc: KnowledgeDoc, activeService: ActiveServ
 }
 
 export function buildKnowledgeContext(currentQuestion: string, history: ChatMessage[]): CompanyContextResult | null {
+  // Compute active service first — needed both for the scope gate and for guidance building
+  const activeService = resolveActiveServiceContext(currentQuestion, history)
+
   const directScopeCheck = isScopedQuestion(currentQuestion)
   const canUseScopedFollowUp =
     !directScopeCheck.isInScope &&
@@ -820,12 +812,18 @@ export function buildKnowledgeContext(currentQuestion: string, history: ChatMess
       .filter((message) => message.role === 'user')
       .slice(-3)
       .some((message) => isScopedQuestion(message.content).isInScope)
+  // Short data answers ("5T", "entre 15-25", "oui", single words) don't match scope hints —
+  // allow them through when we're already inside an established qualification flow
+  const isInActiveQualificationFlow =
+    activeService !== null &&
+    history
+      .filter((m) => m.role === 'user')
+      .slice(-5)
+      .some((m) => isScopedQuestion(m.content).isInScope)
 
-  if (!directScopeCheck.isInScope && !canUseScopedFollowUp) {
+  if (!directScopeCheck.isInScope && !canUseScopedFollowUp && !isInActiveQualificationFlow) {
     return null
   }
-
-  const activeService = resolveActiveServiceContext(currentQuestion, history)
   const scopedHistory = getServiceScopedHistory(history, activeService)
   const retrievalHistory = activeService ? scopedHistory : history
   const retrievalQuery = canUseScopedFollowUp ? buildRetrievalQuery(currentQuestion, retrievalHistory) : currentQuestion
@@ -833,15 +831,17 @@ export function buildKnowledgeContext(currentQuestion: string, history: ChatMess
     activeService === 'messagerie' ? buildMessagerieFlowGuidance(currentQuestion, retrievalHistory) : null
   const freightGuidance =
     activeService === 'freight' ? buildFreightFlowGuidance(currentQuestion, retrievalHistory) : null
-  const activeFlowGuidance = messagerieGuidance ?? freightGuidance
+  const transportNationalGuidance =
+    activeService === 'transport_national'
+      ? buildTransportNationalFlowGuidance(currentQuestion, retrievalHistory)
+      : null
+  const activeFlowGuidance = messagerieGuidance ?? freightGuidance ?? transportNationalGuidance
   const eligibleDocs = KNOWLEDGE_BASE.filter((doc) => shouldIncludeDocForService(doc, activeService))
-  const rankedDocs = eligibleDocs.map((doc) => scoreDoc(doc, retrievalQuery))
+  const rankedDocs = eligibleDocs
+    .map((doc) => scoreDoc(doc, retrievalQuery))
     .filter((entry) => entry.score > 0)
     .sort((left, right) => {
-      if (right.score !== left.score) {
-        return right.score - left.score
-      }
-
+      if (right.score !== left.score) return right.score - left.score
       return right.matchCount - left.matchCount
     })
 
@@ -857,6 +857,7 @@ export function buildKnowledgeContext(currentQuestion: string, history: ChatMess
   const finetuningDocs = selectedDocs.filter((doc) => doc.sourceType === 'finetuning').slice(0, 4)
   const messagerieDocs = selectedDocs.filter((doc) => doc.sourceType === 'messagerie_rag').slice(0, 4)
   const freightDocs = selectedDocs.filter((doc) => doc.sourceType === 'freight_rag').slice(0, 4)
+  const transportNationalDocs = selectedDocs.filter((doc) => doc.sourceType === 'transport_national_rag').slice(0, 4)
 
   const contextParts = [
     'Perimetre de reponse obligatoire.',
@@ -870,13 +871,19 @@ export function buildKnowledgeContext(currentQuestion: string, history: ChatMess
 
   if (activeService === 'messagerie') {
     contextParts.push('Service actif: Messagerie & Livraison Express.')
-    contextParts.push("Ne melange pas ce flux avec Freight tant que l'utilisateur ne change pas explicitement de service.")
+    contextParts.push("Ne melange pas ce flux avec Freight ou Transport National tant que l'utilisateur ne change pas explicitement de service.")
     contextParts.push('')
   }
 
   if (activeService === 'freight') {
     contextParts.push('Service actif: Freight & Transport International.')
-    contextParts.push("Ne melange pas ce flux avec la Messagerie tant que l'utilisateur ne change pas explicitement de service.")
+    contextParts.push("Ne melange pas ce flux avec la Messagerie ou le Transport National tant que l'utilisateur ne change pas explicitement de service.")
+    contextParts.push('')
+  }
+
+  if (activeService === 'transport_national') {
+    contextParts.push('Service actif: Transport Routier National (LVE Translines).')
+    contextParts.push("Ne melange pas ce flux avec la Messagerie ou le Freight International tant que l'utilisateur ne change pas explicitement de service.")
     contextParts.push('')
   }
 
@@ -889,6 +896,12 @@ export function buildKnowledgeContext(currentQuestion: string, history: ChatMess
   if (freightGuidance) {
     contextParts.push('Regles operationnelles freight:')
     contextParts.push(freightGuidance.instructionBlock)
+    contextParts.push('')
+  }
+
+  if (transportNationalGuidance) {
+    contextParts.push('Regles operationnelles transport national:')
+    contextParts.push(transportNationalGuidance.instructionBlock)
     contextParts.push('')
   }
 
@@ -913,6 +926,12 @@ export function buildKnowledgeContext(currentQuestion: string, history: ChatMess
   if (freightDocs.length > 0) {
     contextParts.push('Procedures freight pertinentes:')
     contextParts.push(...freightDocs.map((doc) => formatKnowledgeDoc(doc)))
+    contextParts.push('')
+  }
+
+  if (transportNationalDocs.length > 0) {
+    contextParts.push('Procedures transport national pertinentes:')
+    contextParts.push(...transportNationalDocs.map((doc) => formatKnowledgeDoc(doc)))
   }
 
   return {
