@@ -50,6 +50,90 @@ interface FreightFlowState {
   phone?: string
 }
 
+function parseFreightLocationParts(value?: string) {
+  const cleaned = cleanInlineText(value)
+  if (!cleaned) {
+    return { country: undefined, city: undefined }
+  }
+
+  const explicitMatch = cleaned.match(
+    /pays\s*[:\-]?\s*([^,;\n]+?)(?:\s*[,;]\s*ville\s*[:\-]?\s*([^,;\n]+))?$/i,
+  )
+  if (explicitMatch?.[1]) {
+    return {
+      country: cleanInlineText(explicitMatch[1]),
+      city: cleanInlineText(explicitMatch[2]),
+    }
+  }
+
+  const dashedParts = cleaned.split(/\s+-\s+/g).map((part) => cleanInlineText(part)).filter(Boolean)
+  if (dashedParts.length >= 2) {
+    return { country: dashedParts[0], city: dashedParts.slice(1).join(' - ') }
+  }
+
+  const commaParts = cleaned.split(/\s*,\s*/g).map((part) => cleanInlineText(part)).filter(Boolean)
+  if (commaParts.length >= 2) {
+    return { country: commaParts[0], city: commaParts.slice(1).join(', ') }
+  }
+
+  return { country: cleaned, city: undefined }
+}
+
+function isFreightLocationComplete(value?: string) {
+  const { country, city } = parseFreightLocationParts(value)
+  return Boolean(country && city)
+}
+
+function getFreightNextQuestion(state: FreightFlowState) {
+  if (!state.serviceType) {
+    return 'Quel type de service recherchez-vous ? Options: Transit douanier uniquement | Transport international (fret porte-a-porte) | Commissionnaire de transport | Multiple / combine.'
+  }
+
+  if (!state.flowDirection) {
+    return 'Quel est le sens des flux ? Options: Import | Export | Les deux.'
+  }
+
+  if (!state.origin || !isFreightLocationComplete(state.origin)) {
+    const { country } = parseFreightLocationParts(state.origin)
+    return country && !isFreightLocationComplete(state.origin)
+      ? `J'ai bien le pays d'origine: ${country}. Quelle est aussi la ville d'origine ?`
+      : "Quel est le pays et la ville d'origine des marchandises ?"
+  }
+
+  if (!state.destination || !isFreightLocationComplete(state.destination)) {
+    const { country } = parseFreightLocationParts(state.destination)
+    return country && !isFreightLocationComplete(state.destination)
+      ? `J'ai bien le pays de destination: ${country}. Quelle est aussi la ville de destination ?`
+      : 'Quel est le pays et la ville de destination des marchandises ?'
+  }
+
+  if (!state.transportMode) {
+    return 'Quel mode de transport souhaitez-vous ? Options: Maritime FCL | Maritime LCL | Aerien | Routier international | Ferroviaire | Multimodal.'
+  }
+
+  if (!state.volume) {
+    return "Quel est le volume habituel des expeditions ?"
+  }
+
+  if (!state.frequency) {
+    return "Quelle est la frequence d'expedition ?"
+  }
+
+  if (!state.incoterm) {
+    return 'Quel Incoterm utilisez-vous ?'
+  }
+
+  if (!state.cargoType) {
+    return 'Quel est le type de marchandise ?'
+  }
+
+  if (!state.companyName || !state.contactName || !state.phone || !state.email) {
+    return "Pouvez-vous partager vos coordonnees de contact: entreprise, personne a contacter, telephone et e-mail ?"
+  }
+
+  return undefined
+}
+
 const FREIGHT_TOPIC_HINTS = [
   'freight',
   'global freight',
@@ -814,8 +898,8 @@ function getRemainingSteps(state: FreightFlowState): string[] {
   const steps: string[] = []
   if (!state.serviceType) steps.push('Q1 - type de service')
   if (!state.flowDirection) steps.push('Q2 - sens des flux')
-  if (!state.origin) steps.push('Q3 - origine des marchandises')
-  if (!state.destination) steps.push('Q4 - destination des marchandises')
+  if (!state.origin || !isFreightLocationComplete(state.origin)) steps.push('Q3 - origine des marchandises')
+  if (!state.destination || !isFreightLocationComplete(state.destination)) steps.push('Q4 - destination des marchandises')
   if (!state.transportMode) steps.push('Q5 - mode de transport')
   if (!state.volume) steps.push('Q6 - volume des expeditions')
   if (!state.frequency) steps.push("Q7 - frequence d'expedition")
@@ -839,11 +923,11 @@ function getNextMissingStep(state: FreightFlowState) {
     return { docId: 'freight_q2_sens_flux', label: 'Q2 - sens des flux' }
   }
 
-  if (!state.origin) {
+  if (!state.origin || !isFreightLocationComplete(state.origin)) {
     return { docId: 'freight_q3_origine', label: "Q3 - origine des marchandises" }
   }
 
-  if (!state.destination) {
+  if (!state.destination || !isFreightLocationComplete(state.destination)) {
     return { docId: 'freight_q4_destination', label: 'Q4 - destination des marchandises' }
   }
 
@@ -891,11 +975,19 @@ function formatStateLines(state: FreightFlowState) {
   }
 
   if (state.origin) {
-    lines.push(`- Origine deja fournie: ${state.origin}`)
+    lines.push(
+      isFreightLocationComplete(state.origin)
+        ? `- Origine deja fournie: ${state.origin}`
+        : `- Origine partielle deja fournie: ${state.origin}`,
+    )
   }
 
   if (state.destination) {
-    lines.push(`- Destination deja fournie: ${state.destination}`)
+    lines.push(
+      isFreightLocationComplete(state.destination)
+        ? `- Destination deja fournie: ${state.destination}`
+        : `- Destination partielle deja fournie: ${state.destination}`,
+    )
   }
 
   if (state.transportMode) {
@@ -983,6 +1075,7 @@ export function buildFreightFlowGuidance(
 
   const state = extractFlowState(history)
   const nextStep = getNextMissingStep(state)
+  const nextQuestion = getFreightNextQuestion(state)
   const stateLines = formatStateLines(state)
   const latestMessage = history[history.length - 1]
   const latestIsClarificationOnly =
@@ -996,6 +1089,7 @@ export function buildFreightFlowGuidance(
     "Avant de proposer une offre, un tarif ou un devis, tu dois faire suivre le flux de qualification Freight.",
     "Reste strictement dans le contexte Freight actif et ne pose aucune question specifique a la Messagerie tant que l'utilisateur ne change pas explicitement de service.",
     "Pose une seule question a la fois. Va directement a l'etape ENCORE MANQUANTE indiquee ci-dessous — saute sans commentaire toutes les etapes deja renseignees.",
+    "Pour Q3 et Q4, la reponse n'est complete que si le pays ET la ville sont connus. Un pays seul ou une ville seule reste une reponse partielle et ne permet pas de passer a l'etape suivante.",
     "Si une information a ete mentionnee par l'utilisateur dans n'importe quel message precedent (meme implicitement, meme de facon informelle), considere-la comme confirmee et NE LA REDEMANDE JAMAIS, meme pour verification.",
     "Si l'utilisateur corrige une reponse precedente, la DERNIERE formulation de l'utilisateur remplace les precedentes.",
     "Accepte des reponses courtes, partielles ou formulees naturellement. Si une reponse est exploitable, marque-la comme recue et passe a l'etape manquante suivante.",
@@ -1041,6 +1135,9 @@ export function buildFreightFlowGuidance(
       instructionLines.push(
         `Prochaine etape OBLIGATOIRE: ${nextStep.label}. Pose cette question maintenant et RIEN D'AUTRE.`,
       )
+      if (nextQuestion) {
+        instructionLines.push(`Question a poser maintenant: ${nextQuestion}`)
+      }
     }
     instructionLines.push(
       "INTERDICTION ABSOLUE de resumer les informations collectees ou de clore la conversation tant que toutes les etapes ci-dessus ne sont pas completees.",

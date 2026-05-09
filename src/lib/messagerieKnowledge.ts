@@ -557,7 +557,10 @@ function getNextMissingStep(state: MessagerieFlowState) {
     (state.shipmentType === 'Colis' || state.shipmentType === 'Palettes') &&
     !state.shipmentDetail
   ) {
-    return { docId: 'messagerie_q3_type_envois', label: 'Q3 - sous-question de qualification' }
+    return {
+      docId: 'messagerie_q3_type_envois',
+      label: "Q3 - detail du type d'envois (sous-question de Q3)",
+    }
   }
 
   if (!state.coverage) {
@@ -671,6 +674,7 @@ export function buildMessagerieFlowGuidance(
     "Avant de proposer une offre, un tarif ou un devis, tu dois faire suivre le flux de qualification Messagerie.",
     "Pose une seule question a la fois et respecte l'ordre: destinataires, volume quotidien, type d'envois, villes de collecte/livraison, COD, puis coordonnees client.",
     "N'utilise JAMAIS un ordre alternatif. Si des informations d'etapes plus tardives ont deja ete donnees, pose quand meme la PREMIERE etape encore manquante.",
+    "Une sous-question rattachee a une question deja ouverte ne compte JAMAIS comme une nouvelle question numerotee. Exemple: le detail poids/palette reste une sous-question de Q3 et ne remplace jamais Q4.",
     "Reutilise les informations deja donnees dans l'historique et ne redemande pas une reponse si elle est deja claire.",
     "Si l'utilisateur corrige une reponse precedente, la DERNIERE formulation de l'utilisateur remplace les precedentes.",
     "Si l'utilisateur demande une clarification pendant le flux, reponds brievement et precisement a cette clarification.",
@@ -679,7 +683,7 @@ export function buildMessagerieFlowGuidance(
     "Si le type d'envois est Colis, demande ensuite la tranche de poids, mais JAMAIS avant que destinataires et volume ne soient deja confirmes. Si le type est Palettes, demande ensuite le type de palette, avec la meme regle.",
     "Pour la couverture geographique, une seule ville brute n'est pas suffisante sauf si l'utilisateur dit explicitement que la collecte et la livraison sont dans cette meme ville, ou indique 'Tout le Maroc'.",
     "Quand les 5 questions de qualification sont completes, collecte le nom de l'entreprise, le contact, le telephone, l'e-mail et les commentaires optionnels.",
-    "Une fois toutes les informations collectees, clos directement avec le message de cloture exact — n'ajoute aucun resume, aucune reformulation, aucune phrase supplementaire.",
+    "Une fois toutes les informations collectees, clos directement avec EXACTEMENT ce message et RIEN D'AUTRE: \"Merci ! Vos informations ont bien ete enregistrees. Notre equipe commerciale reviendra vers vous tres prochainement.\"",
   ]
 
   if (stateLines.length > 0) {

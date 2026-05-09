@@ -705,6 +705,34 @@ function formatKnowledgeDoc(doc: KnowledgeDoc) {
   return `[Exemple metier] ${doc.title}\n${doc.content}`
 }
 
+function hasExplicitMessagerieSignal(content: string) {
+  const normalized = normalizeText(content)
+
+  return (
+    normalized.includes('messagerie') ||
+    normalized.includes('messagerie express') ||
+    normalized.includes('service de messagerie') ||
+    normalized.includes('service messagerie') ||
+    normalized.includes('livraison express') ||
+    normalized.includes('parcel delivery')
+  )
+}
+
+function hasExplicitFreightSignal(content: string) {
+  const normalized = normalizeText(content)
+
+  return (
+    normalized.includes('freight') ||
+    normalized.includes('fret international') ||
+    normalized.includes('transport international') ||
+    normalized.includes('global freight') ||
+    normalized.includes('transit douanier') ||
+    normalized.includes('dedouanement') ||
+    normalized.includes('commissionnaire') ||
+    normalized.includes('porte a porte')
+  )
+}
+
 function hasExplicitTransportNationalSignal(content: string) {
   const normalized = normalizeText(content)
 
@@ -718,6 +746,24 @@ function hasExplicitTransportNationalSignal(content: string) {
 }
 
 function classifyServiceSignal(content: string): ActiveService {
+  const hasExplicitMessagerie = hasExplicitMessagerieSignal(content)
+  const hasExplicitFreight = hasExplicitFreightSignal(content)
+  const hasExplicitTransportNational = hasExplicitTransportNationalSignal(content)
+
+  const explicitSignals = [
+    hasExplicitMessagerie ? 'messagerie' : null,
+    hasExplicitFreight ? 'freight' : null,
+    hasExplicitTransportNational ? 'transport_national' : null,
+  ].filter((value): value is Exclude<ActiveService, null> => value !== null)
+
+  if (explicitSignals.length === 1) {
+    return explicitSignals[0]
+  }
+
+  if (explicitSignals.length > 1) {
+    return null
+  }
+
   const isMessagerie = isMessagerieTopicReference(content)
   const isFreight = isFreightTopicReference(content)
   // Transport national check: must not look like international freight

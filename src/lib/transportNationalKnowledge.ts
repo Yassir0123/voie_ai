@@ -817,13 +817,13 @@ function getRemainingSteps(state: TransportNationalFlowState): string[] {
   if (!state.tonnage) steps.push('Q3 - tonnage par camion')
   if (!state.temperatureControlled) steps.push('Q4 - temperature controlee')
   else if (state.temperatureControlled === 'Oui — temperature controlee' && !state.temperatureRange) {
-    steps.push('Q4 - plage de temperature')
+    steps.push('Q4 - plage de temperature (sous-question de Q4)')
   }
   if (!state.cities) steps.push('Q5 - villes de chargement / dechargement')
   if (!state.prestationType) steps.push('Q6 - type de prestation')
   if (!state.frequency) steps.push('Q7 - frequence hebdomadaire')
   if (!state.siIntegration) steps.push("Q8 - integration SI")
-  else if (state.siIntegration === 'Oui' && !state.siSystems) steps.push('Q8 - systemes SI')
+  else if (state.siIntegration === 'Oui' && !state.siSystems) steps.push('Q8 - systemes SI (sous-question de Q8)')
   const missingContact: string[] = []
   if (!state.companyName) missingContact.push("nom de l'entreprise")
   if (!state.contactName) missingContact.push('personne a contacter')
@@ -831,6 +831,20 @@ function getRemainingSteps(state: TransportNationalFlowState): string[] {
   if (!state.email) missingContact.push('e-mail')
   if (missingContact.length > 0) steps.push(`Q9 - coordonnees (manquants: ${missingContact.join(', ')})`)
   return steps
+}
+
+function getRemainingMainQuestionCount(state: TransportNationalFlowState) {
+  let count = 0
+  if (!state.cargoType) count += 1
+  if (!state.loadFormat) count += 1
+  if (!state.tonnage) count += 1
+  if (!state.temperatureControlled || (state.temperatureControlled === 'Oui — temperature controlee' && !state.temperatureRange)) count += 1
+  if (!state.cities) count += 1
+  if (!state.prestationType) count += 1
+  if (!state.frequency) count += 1
+  if (!state.siIntegration || (state.siIntegration === 'Oui' && !state.siSystems)) count += 1
+  if (!state.companyName || !state.contactName || !state.phone || !state.email) count += 1
+  return count
 }
 
 function formatStateLines(state: TransportNationalFlowState): string[] {
@@ -906,6 +920,7 @@ export function buildTransportNationalFlowGuidance(
     latestIsClarificationOnly && latestMessage ? extractFlowState(history.slice(0, -1)) : state
   const pendingStepBeforeClarification = latestIsClarificationOnly ? getNextMissingStep(stateBeforeLatestUser) : null
   const remainingSteps = getRemainingSteps(state)
+  const remainingMainQuestionCount = getRemainingMainQuestionCount(state)
 
   const instructionLines = [
     'Mode qualification Transport Routier National actif.',
@@ -913,6 +928,7 @@ export function buildTransportNationalFlowGuidance(
     "Reste strictement dans le contexte Transport National et ne pose aucune question specifique a la Messagerie ou au Freight tant que l'utilisateur ne change pas explicitement de service.",
     "N'utilise JAMAIS un ordre alternatif. Si des informations d'etapes plus tardives ont deja ete donnees, pose quand meme la PREMIERE etape encore manquante.",
     "Pose une seule question a la fois. Va directement a l'etape ENCORE MANQUANTE indiquee ci-dessous — saute sans commentaire toutes les etapes deja renseignees.",
+    "Une sous-question rattachee a une question deja ouverte ne compte JAMAIS comme une nouvelle question numerotee. Exemple: la plage de temperature reste une sous-question de Q4, et les systemes SI restent une sous-question de Q8.",
     "Si une information a ete mentionnee par l'utilisateur dans n'importe quel message precedent (meme implicitement, meme de facon informelle), considere-la comme confirmee et NE LA REDEMANDE JAMAIS, meme pour verification.",
     "Si l'utilisateur corrige une reponse precedente, la DERNIERE formulation de l'utilisateur remplace les precedentes.",
     "Accepte des reponses courtes, partielles ou formulees naturellement. Si une reponse est exploitable, marque-la comme recue et passe a l'etape manquante suivante.",
@@ -948,7 +964,7 @@ export function buildTransportNationalFlowGuidance(
   if (nextStep && remainingSteps.length > 0) {
     instructionLines.push('')
     instructionLines.push(
-      `ETAPES ENCORE MANQUANTES (${remainingSteps.length} restante(s)): ${remainingSteps.join(' → ')}.`,
+      `ETAPES ENCORE MANQUANTES (${remainingMainQuestionCount} question(s) principale(s) restante(s)): ${remainingSteps.join(' → ')}.`,
     )
     if (latestIsClarificationOnly) {
       instructionLines.push(
