@@ -1,4 +1,5 @@
 import finetuningDatasetRaw from './finetuning_dataset_v2.jsonl?raw'
+import companyDatasetRaw from './lve_company_dataset.jsonl?raw'
 import type { ChatMessage } from './groq'
 import {
   buildFreightFlowGuidance,
@@ -50,10 +51,36 @@ interface FinetuningDatasetLine {
   }>
 }
 
-export const OUT_OF_SCOPE_REPLY =
-  "Je peux repondre uniquement aux questions couvertes par les connaissances integrees de La Voie Express Group et par les exemples metier relies aux formulaires. Si votre question sort de ce perimetre, je ne peux pas y repondre."
+interface CompanyDatasetExample {
+  question: string
+  answer: string
+}
 
-const COMPANY_KNOWLEDGE: KnowledgeDoc[] = [
+export const ASSISTANT_INTRO_REPLY =
+  "Bonjour, Je m'appelle Atlas, l'expert IA de La Voie Express Group.\nJe transforme vos besoins logistiques en solutions sur mesure et durables grace a un accompagnement one-stop-shop de bout en bout."
+
+export const ASSISTANT_GREETING_REPLY =
+  "Bonjour, Je m'appelle Atlas, l'expert IA de La Voie Express Group.\nJe transforme vos besoins logistiques en solutions sur mesure et durables grace a un accompagnement one-stop-shop de bout en bout."
+
+export const ASSISTANT_IDENTITY_REPLY =
+  "Je suis Atlas, l'expert IA de La Voie Express Group."
+
+export const ASSISTANT_MISSION_REPLY =
+  "Ma mission est de transformer vos besoins logistiques en solutions sur mesure et durables, avec un accompagnement one-stop-shop de bout en bout."
+
+export const OUT_OF_SCOPE_REPLY =
+  "Je peux surtout vous aider sur La Voie Express Group, ses services et les informations integrees a cette base. Si vous le souhaitez, reformulez votre demande dans ce perimetre et je vous repondrai avec plaisir."
+
+const BASE_COMPANY_KNOWLEDGE: KnowledgeDoc[] = [
+  {
+    id: 'atlas-identity',
+    title: 'Presentation de l assistant Atlas',
+    category: 'assistant',
+    sourceType: 'company',
+    content:
+      "Atlas est l'expert IA de La Voie Express Group. Il presente brievement sa mission ainsi: Bonjour, Je m'appelle Atlas, l'expert IA de La Voie Express Group. Je transforme vos besoins logistiques en solutions sur mesure et durables grace a un accompagnement one-stop-shop de bout en bout.",
+    keywords: ['atlas', 'assistant', 'ia', 'qui es tu', 'qui es-tu', 'ta mission', 'ton role', 'bonjour', 'salut'],
+  },
   {
     id: 'overview',
     title: 'Presentation du groupe',
@@ -456,6 +483,50 @@ const STOP_WORDS = new Set([
   'disponibles',
 ])
 
+const GREETING_TERMS = [
+  'bonjour',
+  'bonsoir',
+  'salut',
+  'hello',
+  'hi',
+  'hey',
+  'rebonjour',
+  're',
+  'cc',
+  'coucou',
+  'salam',
+  'slm',
+  'bjr',
+]
+
+const ASSISTANT_IDENTITY_TERMS = [
+  'qui es tu',
+  'qui es-tu',
+  'tu es qui',
+  'comment tu t appelles',
+  'comment tu tappelles',
+  'comment t appelles tu',
+  'c est qui',
+  'cest qui',
+  'ton role',
+  'ta mission',
+  'ton objectif',
+  'que fais tu',
+  'que fais-tu',
+  'presente toi',
+  'presente-toi',
+]
+
+const ASSISTANT_MISSION_TERMS = [
+  'ta mission',
+  'ton role',
+  'ton objectif',
+  'que fais tu',
+  'que fais-tu',
+  'tu sers a quoi',
+  'tu sers a quoi exactement',
+]
+
 function normalizeText(value: string) {
   return value
     .normalize('NFD')
@@ -514,6 +585,215 @@ function inferExampleCategory(value: string) {
   return 'metier'
 }
 
+function inferCompanyCategory(value: string) {
+  const normalized = normalizeText(value)
+
+  if (normalized.includes('translines') || normalized.includes('last mile') || normalized.includes('logistics')) {
+    return 'services'
+  }
+
+  if (
+    normalized.includes('global freight') ||
+    normalized.includes('property development') ||
+    normalized.includes('tailor pack')
+  ) {
+    return 'services'
+  }
+
+  if (normalized.includes('entrepot') || normalized.includes('plateforme') || normalized.includes('ville')) {
+    return 'infrastructure'
+  }
+
+  if (normalized.includes('certification') || normalized.includes('iso') || normalized.includes('pharma')) {
+    return 'quality'
+  }
+
+  if (normalized.includes('president') || normalized.includes('rse') || normalized.includes('esg')) {
+    return 'governance'
+  }
+
+  return 'company'
+}
+
+function parseCompanyDataset(rawDataset: string): CompanyDatasetExample[] {
+  return rawDataset
+    .split(/\r?\n/g)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .flatMap((line) => {
+      try {
+        const parsed = JSON.parse(line) as FinetuningDatasetLine
+        const question = repairImportedText(
+          parsed.messages?.find((message) => message.role === 'user')?.content?.trim() ?? '',
+        )
+        const answer = repairImportedText(
+          parsed.messages?.find((message) => message.role === 'assistant')?.content?.trim() ?? '',
+        )
+
+        if (!question || !answer) {
+          return []
+        }
+
+        return [{ question, answer }]
+      } catch {
+        return []
+      }
+    })
+}
+
+function resolveCompanyDatasetDocId(question: string, answer: string) {
+  const normalized = normalizeText(`${question} ${answer}`)
+
+  if (normalized.includes('atlas') || normalized.includes('qui es tu') || normalized.includes('ta mission')) {
+    return 'atlas-identity'
+  }
+  if (normalized.includes('c est quoi la voie express group') || normalized.includes('positionnement strategique')) {
+    return 'overview'
+  }
+  if (normalized.includes('depuis quand') || normalized.includes('historique')) {
+    return 'history'
+  }
+  if (normalized.includes('chiffres cles') || normalized.includes('combien de collaborateurs')) {
+    return 'figures'
+  }
+  if (normalized.includes('president')) {
+    return 'leadership'
+  }
+  if (normalized.includes('h&s group') || normalized.includes('h&s')) {
+    return 'hs-group'
+  }
+  if (normalized.includes('branches') || normalized.includes('filiales')) {
+    return 'business-lines'
+  }
+  if (normalized.includes('translines')) {
+    return 'translines'
+  }
+  if (normalized.includes('difference entre lve translines et lve last mile')) {
+    return 'service-comparison'
+  }
+  if (normalized.includes('last mile') || normalized.includes('parcel delivery')) {
+    return 'parcel-delivery'
+  }
+  if (normalized.includes('entrepots') || normalized.includes('surfaces') || normalized.includes('plateformes')) {
+    return 'sites'
+  }
+  if (normalized.includes('stockage pharmaceutique')) {
+    return 'pharma-storage'
+  }
+  if (normalized.includes('capacites de stockage') || normalized.includes('lve logistics')) {
+    return 'logistics'
+  }
+  if (normalized.includes('tailor pack')) {
+    return 'tailor-pack'
+  }
+  if (normalized.includes('global freight') || normalized.includes('services a l international')) {
+    return 'global-freight'
+  }
+  if (normalized.includes('property development')) {
+    return 'property-development'
+  }
+  if (normalized.includes('pourquoi choisir')) {
+    return 'value-proposition'
+  }
+  if (normalized.includes('certification')) {
+    return 'quality'
+  }
+  if (normalized.includes('systemes informatiques') || normalized.includes('erp') || normalized.includes('middleware')) {
+    return 'systems'
+  }
+  if (normalized.includes('dans quelles villes') || normalized.includes('present ?')) {
+    return 'network'
+  }
+  if (normalized.includes('secteurs d activite')) {
+    return 'sectors'
+  }
+  if (normalized.includes('engagements rse') || normalized.includes('deliver for sustainability')) {
+    return 'esg'
+  }
+  if (normalized.includes('e-commerce') || normalized.includes('marketplace')) {
+    return 'ecommerce'
+  }
+
+  return null
+}
+
+function mergeKeywords(existingKeywords: string[], additions: string[]) {
+  return [...new Set([...existingKeywords, ...additions])]
+}
+
+function shouldAppendCompanyContent(existingContent: string, additionalContent: string) {
+  const normalizedExisting = normalizeText(existingContent)
+  const normalizedAdditional = normalizeText(additionalContent)
+
+  if (!normalizedAdditional || normalizedExisting.includes(normalizedAdditional)) {
+    return false
+  }
+
+  const additionalTokens = [...new Set(tokenize(additionalContent))]
+  if (additionalTokens.length === 0) {
+    return false
+  }
+
+  const existingTokenSet = new Set(tokenize(existingContent))
+  const overlapCount = additionalTokens.filter((token) => existingTokenSet.has(token)).length
+  const overlapRatio = overlapCount / additionalTokens.length
+
+  return overlapRatio < 0.82
+}
+
+function buildCompanyDatasetTitle(question: string) {
+  const snippet = question.trim().replace(/\s+/g, ' ').slice(0, 64)
+  return `Info societe: ${snippet}`
+}
+
+function mergeCompanyDatasetKnowledge(baseDocs: KnowledgeDoc[], datasetExamples: CompanyDatasetExample[]) {
+  const docs = baseDocs.map((doc) => ({
+    ...doc,
+    keywords: [...doc.keywords],
+  }))
+
+  for (const example of datasetExamples) {
+    const targetId = resolveCompanyDatasetDocId(example.question, example.answer)
+    const mergedKeywords = buildKeywordsFromText(`${example.question} ${example.answer}`)
+
+    if (!targetId) {
+      docs.push({
+        id: `company-dataset-${docs.length + 1}`,
+        title: buildCompanyDatasetTitle(example.question),
+        category: inferCompanyCategory(`${example.question} ${example.answer}`),
+        sourceType: 'company',
+        content: example.answer,
+        keywords: mergedKeywords,
+      })
+      continue
+    }
+
+    const docIndex = docs.findIndex((doc) => doc.id === targetId)
+    if (docIndex === -1) {
+      docs.push({
+        id: targetId,
+        title: buildCompanyDatasetTitle(example.question),
+        category: inferCompanyCategory(`${example.question} ${example.answer}`),
+        sourceType: 'company',
+        content: example.answer,
+        keywords: mergedKeywords,
+      })
+      continue
+    }
+
+    const existingDoc = docs[docIndex]
+    docs[docIndex] = {
+      ...existingDoc,
+      content: shouldAppendCompanyContent(existingDoc.content, example.answer)
+        ? `${existingDoc.content}\nInformations complementaires: ${example.answer}`
+        : existingDoc.content,
+      keywords: mergeKeywords(existingDoc.keywords, mergedKeywords),
+    }
+  }
+
+  return docs
+}
+
 function parseFinetuningDataset(rawDataset: string): KnowledgeDoc[] {
   return rawDataset
     .split(/\r?\n/g)
@@ -551,6 +831,8 @@ function parseFinetuningDataset(rawDataset: string): KnowledgeDoc[] {
     })
 }
 
+const COMPANY_DATASET_EXAMPLES = parseCompanyDataset(companyDatasetRaw)
+const COMPANY_KNOWLEDGE = mergeCompanyDatasetKnowledge(BASE_COMPANY_KNOWLEDGE, COMPANY_DATASET_EXAMPLES)
 const FINETUNING_KNOWLEDGE = parseFinetuningDataset(finetuningDatasetRaw)
 const KNOWLEDGE_BASE = [
   ...COMPANY_KNOWLEDGE,
@@ -580,6 +862,27 @@ function hasMetaScopeHint(value: string) {
   const compact = compactText(value)
 
   return META_SCOPE_HINTS.some((hint) => normalized.includes(normalizeText(hint)) || compact.includes(compactText(hint)))
+}
+
+function isGreetingMessage(value: string) {
+  const normalized = normalizeText(value).trim()
+  const greetingDetected = GREETING_TERMS.some((term) => normalized === term || normalized.startsWith(`${term} `))
+
+  if (!greetingDetected) {
+    return false
+  }
+
+  return tokenize(value).length <= 6
+}
+
+function isAssistantIdentityQuestion(value: string) {
+  const normalized = normalizeText(value)
+  return ASSISTANT_IDENTITY_TERMS.some((term) => normalized.includes(normalizeText(term)))
+}
+
+function isAssistantMissionQuestion(value: string) {
+  const normalized = normalizeText(value)
+  return ASSISTANT_MISSION_TERMS.some((term) => normalized.includes(normalizeText(term)))
 }
 
 function countPhraseMatches(haystack: string, phrase: string) {
@@ -662,6 +965,17 @@ function isLikelyFollowUpQuestion(value: string) {
 }
 
 function isScopedQuestion(value: string) {
+  if (isGreetingMessage(value) || isAssistantIdentityQuestion(value) || isAssistantMissionQuestion(value)) {
+    return {
+      rankedDocs: KNOWLEDGE_BASE.filter((doc) => doc.id === 'atlas-identity').map((doc) => ({
+        doc,
+        score: 99,
+        matchCount: 1,
+      })),
+      isInScope: true,
+    }
+  }
+
   const rankedDocs = KNOWLEDGE_BASE.map((doc) => scoreDoc(doc, value))
     .filter((entry) => entry.score > 0)
     .sort((left, right) => {
@@ -855,6 +1169,34 @@ function shouldIncludeDocForService(doc: KnowledgeDoc, activeService: ActiveServ
   return true
 }
 
+export function resolveDirectAssistantReply(currentQuestion: string, history: ChatMessage[]) {
+  const normalized = normalizeText(currentQuestion)
+  const activeService = resolveActiveServiceContext(currentQuestion, history)
+  const hasServiceSignal =
+    hasExplicitMessagerieSignal(normalized) ||
+    hasExplicitFreightSignal(normalized) ||
+    hasExplicitTransportNationalSignal(normalized)
+  const asksIdentity = isAssistantIdentityQuestion(currentQuestion) && !hasServiceSignal
+  const asksMission = isAssistantMissionQuestion(currentQuestion) && !hasServiceSignal
+  const isSimpleGreeting =
+    isGreetingMessage(currentQuestion) &&
+    !hasServiceSignal
+
+  if (asksMission) {
+    return ASSISTANT_MISSION_REPLY
+  }
+
+  if (asksIdentity) {
+    return ASSISTANT_IDENTITY_REPLY
+  }
+
+  if (isSimpleGreeting && activeService === null) {
+    return ASSISTANT_GREETING_REPLY
+  }
+
+  return null
+}
+
 export function buildKnowledgeContext(currentQuestion: string, history: ChatMessage[]): CompanyContextResult | null {
   // Compute active service first — needed both for the scope gate and for guidance building
   const activeService = resolveActiveServiceContext(currentQuestion, history)
@@ -918,9 +1260,10 @@ export function buildKnowledgeContext(currentQuestion: string, history: ChatMess
     'Perimetre de reponse obligatoire.',
     "Tu es un assistant strictement limite aux informations integrees sur La Voie Express Group et aux exemples metier internes relies aux formulaires.",
     "Tu dois repondre uniquement a partir du contexte fourni ci-dessous. N'invente pas et ne complete pas avec des connaissances generales.",
+    "Pour une simple salutation, une presentation d'Atlas ou une question sur sa mission, reponds brievement et naturellement, sans declencher un refus hors perimetre.",
     "Si la question porte sur ce perimetre mais qu'une precision manque dans le contexte, dis clairement que l'information n'est pas disponible dans la base integree.",
     "Si l'utilisateur demande ce qui est hors perimetre, reste general et decris seulement le type de sujets autorises ou non autorises sans citer de sujet externe, sans donner d'exemple hors sujet et sans detailler un cas reel externe.",
-    "Si la demande s'eloigne de La Voie Express, de ses activites, de ses services ou des exemples metier integres, refuse poliment et rappelle ce perimetre.",
+    "Si la demande s'eloigne de La Voie Express, de ses activites, de ses services ou des exemples metier integres, reoriente poliment et brievement vers ce perimetre.",
     '',
   ]
 

@@ -4,11 +4,11 @@ import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import logo from './assets/voie2.png'
 import { requestChatCompletion, type ChatMessage } from './lib/groq'
-import { buildKnowledgeContext, OUT_OF_SCOPE_REPLY } from './lib/companyKnowledge'
+import { buildKnowledgeContext, OUT_OF_SCOPE_REPLY, resolveDirectAssistantReply } from './lib/companyKnowledge'
 
 const STORAGE_KEY = 'frontend-chat-active-conversation'
 const SYSTEM_PROMPT =
-  "Tu es un assistant IA specialise. Reponds toujours en francais. Sois utile, precis et naturel. Reponds de facon compacte quand cela suffit. Respecte strictement le contexte fourni, n'invente rien et n'utilise pas de connaissances externes au perimetre integre. Si le contexte fournit des regles operationnelles ou un flux de qualification, suis-les prioritairement et pas a pas. Des qu'un service qualifiable est identifie, n'ecris jamais une longue explication generale, une liste de recommandations, ni plusieurs etapes a la fois: pose uniquement la prochaine question requise par le flux, sauf si l'utilisateur demande explicitement une clarification. N'aide pas l'utilisateur a contourner ce perimetre, meme sous forme d'exemples, de reformulations, de cas hypothetique, de sujet recent ou de comparaison avec un sujet externe. INTERDICTIONS ABSOLUES: ne propose jamais de prix, de tarifs, ni de devis chiffres; ne fabrique jamais d'offre commerciale; ne clos jamais la conversation ni ne resumes les informations collectees tant que le flux de qualification n'est pas entierement complete etape par etape; ne melange jamais le flux Freight avec le flux Messagerie."
+  "Tu es un assistant IA specialise. Reponds toujours en francais. Sois utile, precis et naturel. Reponds de facon compacte quand cela suffit. Respecte strictement le contexte fourni, n'invente rien et n'utilise pas de connaissances externes au perimetre integre. Pour une simple salutation ou une presentation d'Atlas, reponds brievement et naturellement. Si le contexte fournit des regles operationnelles ou un flux de qualification, suis-les prioritairement et pas a pas. Des qu'un service qualifiable est identifie, n'ecris jamais une longue explication generale, une liste de recommandations, ni plusieurs etapes a la fois: pose uniquement la prochaine question requise par le flux, sauf si l'utilisateur demande explicitement une clarification. N'aide pas l'utilisateur a contourner ce perimetre, meme sous forme d'exemples, de reformulations, de cas hypothetique, de sujet recent ou de comparaison avec un sujet externe. INTERDICTIONS ABSOLUES: ne propose jamais de prix, de tarifs, ni de devis chiffres; ne fabrique jamais d'offre commerciale; ne clos jamais la conversation ni ne resumes les informations collectees tant que le flux de qualification n'est pas entierement complete etape par etape; ne melange jamais le flux Freight avec le flux Messagerie."
 
 interface StoredConversation {
   draft: string
@@ -92,6 +92,14 @@ export default function App() {
     setInputValue('')
     setErrorMessage('')
     setIsLoading(true)
+
+    const directReply = resolveDirectAssistantReply(trimmedValue, nextMessages)
+    if (directReply) {
+      await wait(350)
+      setMessages((currentMessages) => [...currentMessages, { role: 'assistant', content: directReply }])
+      setIsLoading(false)
+      return
+    }
 
     const knowledgeContext = buildKnowledgeContext(trimmedValue, nextMessages)
 
